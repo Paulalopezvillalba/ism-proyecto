@@ -1,11 +1,17 @@
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
+import { useEffect } from "react";
+import { probarFirebase } from "./firebaseTest";
 
 export default function App() {
+
+  useEffect(() => {
+    probarFirebase();
+  }, []);
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
+    <View>
+      <Text>Trady - Prueba Firebase</Text>
     </View>
   );
 }
