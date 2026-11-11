@@ -42,8 +42,8 @@
         {
           "nfcPermission": "TRADY necesita NFC para escanear las etiquetas de los materiales."
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }
-

@@ -15,12 +15,13 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Configuración de Firebase de Trady
 const firebaseConfig = {
-  apiKey: "AIzaSyAJI3cLRXtDCa3hukKdpgjuJ7Vd5VTpwPw",
+  apiKey: "AIzaSyAJI3cLRXtDCa3hukKdpgiuJ7Vd5VTpwPw",
   authDomain: "trady-61c17.firebaseapp.com",
   projectId: "trady-61c17",
   storageBucket: "trady-61c17.firebasestorage.app",
   messagingSenderId: "1091213911429",
   appId: "1:1091213911429:web:984b65cd5602754d6f50ec",
+  measurementId: "G-BX7H2999VR"
 };
 
 // Inicializar Firebase

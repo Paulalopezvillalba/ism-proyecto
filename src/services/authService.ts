@@ -4,17 +4,17 @@ import {
   sendEmailVerification,
 } from "firebase/auth";
 
-import { auth } from "../..firebase.ts";
-import { validarCorreoUCO } from "../utils/validarCorreo.js";
+import { auth } from "../../firebase";
+import { verifyUCOMail } from "../utils/verifyUCOMail.js";
 
-export async function registrarUsuario(
+export async function registerUser(
   email: string,
   password: string
 ) {
   // 1. Validar el dominio universitario
-  const correo = email.trim().toLowerCase();
+  const mail = email.trim().toLowerCase();
 
-  if (!validarCorreoUCO(correo)) {
+  if (!verifyUCOMail(mail)) {
     throw new Error(
       "Solo se permiten correos de la Universidad de Córdoba (@uco.es)."
     );
@@ -23,7 +23,7 @@ export async function registrarUsuario(
   // 2. Crear la cuenta en Firebase
   const credencial = await createUserWithEmailAndPassword(
     auth,
-    correo,
+    mail,
     password
   );
 
