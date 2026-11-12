@@ -1,81 +1,204 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
-import { signOut } from "firebase/auth";
-import { auth } from "../../../firebase";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Alert,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
 import { Colors, Typography, Spacing } from "../../theme";
+import type { MainTabParamList } from "../../navigation/MainTabNavigator";
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 
-export default function HomeScreen() {
-  const { userData, firebaseUser } = useAuth();
+type Props = BottomTabScreenProps<MainTabParamList, "Home">;
 
-  const handleLogout = () => {
-    Alert.alert("Cerrar sesión", "¿Seguro que quieres salir?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Salir",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await signOut(auth);
-          } catch (e) {
-            console.warn("Error al cerrar sesión:", e);
-          }
-        },
-      },
-    ]);
-  };
+export default function HomeScreen({ navigation }: Props) {
+  const { userData } = useAuth();
+
+  const firstName = userData?.name ?? "usuario";
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.logo}>Trady</Text>
-      <Text style={styles.title}>
-        Hola, {userData?.name ?? firebaseUser?.email ?? "usuario"} 👋
-      </Text>
-      <Text style={styles.subtitle}>
-        Aquí irán tu catálogo, el escaneo NFC y tus préstamos.
-      </Text>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* HEADER */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.greeting}>Hola, {firstName} 👋</Text>
+          <Text style={styles.subGreeting}>
+            ¿Qué necesitas hoy?
+          </Text>
+        </View>
 
-      <TouchableOpacity style={styles.button} onPress={handleLogout}>
-        <Text style={styles.buttonText}>Cerrar sesión</Text>
-      </TouchableOpacity>
-    </View>
+        <TouchableOpacity
+          style={styles.bellButton}
+          onPress={() =>
+            Alert.alert("Notificaciones", "Próximamente: verás aquí tus avisos.")
+          }
+        >
+          <Ionicons name="notifications-outline" size={22} color={Colors.primaryDark} />
+        </TouchableOpacity>
+      </View>
+
+      {/* ACCIONES RÁPIDAS */}
+      <Text style={styles.sectionTitle}>Acciones rápidas</Text>
+
+      <View style={styles.grid}>
+        <TouchableOpacity
+          style={[styles.actionCard, { backgroundColor: Colors.primary }]}
+          onPress={() => navigation.navigate("Scan")}
+        >
+          <Ionicons name="scan" size={32} color={Colors.textLight} />
+          <Text style={styles.actionTitleLight}>Escanear NFC</Text>
+          <Text style={styles.actionSubLight}>Identifica un material</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionCard, { backgroundColor: Colors.primaryLight }]}
+          onPress={() => navigation.navigate("Catalog")}
+        >
+          <Ionicons name="grid" size={32} color={Colors.textLight} />
+          <Text style={styles.actionTitleLight}>Catálogo</Text>
+          <Text style={styles.actionSubLight}>Explora materiales</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionCard, styles.actionCardOutline]}
+          onPress={() => navigation.navigate("Loans")}
+        >
+          <Ionicons name="book" size={32} color={Colors.primary} />
+          <Text style={styles.actionTitle}>Mis préstamos</Text>
+          <Text style={styles.actionSub}>Consulta y devuelve</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.actionCard, styles.actionCardOutline]}
+          onPress={() => navigation.navigate("Profile")}
+        >
+          <Ionicons name="person" size={32} color={Colors.primary} />
+          <Text style={styles.actionTitle}>Mi perfil</Text>
+          <Text style={styles.actionSub}>Datos y cuenta</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* PRÉSTAMOS ACTIVOS */}
+      <Text style={styles.sectionTitle}>Préstamos activos</Text>
+
+      <View style={styles.emptyCard}>
+        <Ionicons name="checkmark-circle-outline" size={40} color={Colors.success} />
+        <Text style={styles.emptyTitle}>No tienes préstamos activos</Text>
+        <Text style={styles.emptySub}>
+          Cuando solicites material, aparecerá aquí.
+        </Text>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,
-    justifyContent: "center",
-    alignItems: "center",
+  },
+  container: {
     padding: Spacing.lg,
+    paddingTop: Spacing.xxl,
+    paddingBottom: Spacing.xxl,
   },
-  logo: {
-    ...Typography.logo,
-    color: Colors.primary,
-    marginBottom: Spacing.md,
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: Spacing.xl,
   },
-  title: {
+  greeting: {
     ...Typography.heading,
     color: Colors.primaryDark,
+    fontSize: 24,
+  },
+  subGreeting: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  bellButton: {
+    padding: Spacing.sm,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusRound,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  sectionTitle: {
+    ...Typography.subheading,
+    color: Colors.primaryDark,
+    fontSize: 16,
+    marginBottom: Spacing.md,
+    marginTop: Spacing.sm,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    marginBottom: Spacing.lg,
+  },
+  actionCard: {
+    width: "48%",
+    borderRadius: Spacing.radiusLarge,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+    minHeight: 130,
+    justifyContent: "space-between",
+  },
+  actionCardOutline: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  actionTitle: {
+    ...Typography.subheading,
+    color: Colors.primaryDark,
+    fontSize: 15,
+    marginTop: Spacing.sm,
+  },
+  actionTitleLight: {
+    ...Typography.subheading,
+    color: Colors.textLight,
+    fontSize: 15,
+    marginTop: Spacing.sm,
+  },
+  actionSub: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  actionSubLight: {
+    ...Typography.small,
+    color: Colors.textLight,
+    opacity: 0.85,
+  },
+  emptyCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusLarge,
+    padding: Spacing.xl,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  emptyTitle: {
+    ...Typography.subheading,
+    color: Colors.primaryDark,
+    marginTop: Spacing.md,
     textAlign: "center",
   },
-  subtitle: {
+  emptySub: {
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: "center",
-    marginTop: Spacing.sm,
-    marginBottom: Spacing.xl,
-  },
-  button: {
-    backgroundColor: Colors.primary,
-    padding: Spacing.md,
-    paddingHorizontal: Spacing.xl,
-    borderRadius: Spacing.radiusMedium,
-    alignItems: "center",
-  },
-  buttonText: {
-    ...Typography.button,
-    color: Colors.textLight,
+    marginTop: Spacing.xs,
+    fontSize: 14,
   },
 });
