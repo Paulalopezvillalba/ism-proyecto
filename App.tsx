@@ -13,6 +13,7 @@ import {
   NunitoSans_800ExtraBold,
 } from "@expo-google-fonts/nunito-sans";
 
+import { AuthProvider } from "./src/context/AuthContext"; // ← NUEVO
 import AppNavigator from "./src/navigation/AppNavigator";
 
 export default function App() {
@@ -36,5 +37,9 @@ export default function App() {
     );
   }
 
-  return <AppNavigator />;
+  return (
+    <AuthProvider>
+      <AppNavigator />
+    </AuthProvider>
+  );
 }

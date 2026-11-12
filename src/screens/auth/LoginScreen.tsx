@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 
 import {
@@ -69,7 +68,7 @@ export default function LoginScreen({ navigation }: any) {
 
       // 5. Comprobar si el correo está verificado
       if (!credential.user.emailVerified) {
-      let correoEnviado = false;
+        let correoEnviado = false;
         try {
           await sendEmailVerification(credential.user);
           correoEnviado = true;
@@ -87,16 +86,7 @@ export default function LoginScreen({ navigation }: any) {
         return;
       }
 
-      // 6. Inicio de sesión correcto
-      Alert.alert(
-        "¡Bienvenida de nuevo a Trady!",
-        "Has iniciado sesión correctamente."
-      );
-
-      // Cuando creemos la pantalla principal,
-      // añadiremos aquí:
-      // navigation.replace("Home");
-
+      // 6. Inicio de sesión correcto: el AuthContext cambia la navegación solo.
     } catch (error: any) {
       console.log("Error en el inicio de sesión:", error);
 
@@ -105,38 +95,29 @@ export default function LoginScreen({ navigation }: any) {
           "Datos incorrectos",
           "El correo o la contraseña no son correctos."
         );
-
       } else if (error.code === "auth/user-not-found") {
         Alert.alert(
           "Cuenta inexistente",
           "No existe ninguna cuenta con este correo."
         );
-
       } else if (error.code === "auth/wrong-password") {
         Alert.alert(
           "Contraseña incorrecta",
           "Comprueba tu contraseña e inténtalo de nuevo."
         );
-
       } else if (error.code === "auth/too-many-requests") {
         Alert.alert(
           "Demasiados intentos",
           "Has realizado demasiados intentos. Espera un momento antes de volver a intentarlo."
         );
-
       } else if (error.code === "auth/network-request-failed") {
-        Alert.alert(
-          "Error de conexión",
-          "Comprueba tu conexión a Internet."
-        );
-
+        Alert.alert("Error de conexión", "Comprueba tu conexión a Internet.");
       } else {
         Alert.alert(
           "Error",
           "No se ha podido iniciar sesión. Inténtalo de nuevo."
         );
       }
-
     } finally {
       setLoading(false);
     }
@@ -145,19 +126,20 @@ export default function LoginScreen({ navigation }: any) {
   return (
     <KeyboardAvoidingView
       style={styles.keyboardContainer}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? undefined : "height"}
+      keyboardVerticalOffset={0}
     >
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets={true}
       >
         {/* LOGO */}
         <Text style={styles.logo}>Trady</Text>
 
         {/* TÍTULOS */}
-        <Text style={styles.title}>
-          ¡Qué alegría verte!
-        </Text>
+        <Text style={styles.title}>¡Qué alegría verte!</Text>
 
         <Text style={styles.subtitle}>
           Inicia sesión y vuelve a tu comunidad universitaria.
@@ -191,9 +173,7 @@ export default function LoginScreen({ navigation }: any) {
             autoCapitalize="none"
           />
 
-          <TouchableOpacity
-            onPress={() => setShowPassword(!showPassword)}
-          >
+          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
             <Text style={styles.showPassword}>
               {showPassword ? "Ocultar" : "Ver"}
             </Text>
@@ -213,10 +193,7 @@ export default function LoginScreen({ navigation }: any) {
 
         {/* BOTÓN LOGIN */}
         <TouchableOpacity
-          style={[
-            styles.button,
-            loading && styles.buttonDisabled,
-          ]}
+          style={[styles.button, loading && styles.buttonDisabled]}
           onPress={handleLogin}
           disabled={loading}
           activeOpacity={0.8}
@@ -224,9 +201,7 @@ export default function LoginScreen({ navigation }: any) {
           {loading ? (
             <ActivityIndicator color={Colors.textLight} />
           ) : (
-            <Text style={styles.buttonText}>
-              Iniciar sesión
-            </Text>
+            <Text style={styles.buttonText}>Iniciar sesión</Text>
           )}
         </TouchableOpacity>
 
@@ -239,7 +214,6 @@ export default function LoginScreen({ navigation }: any) {
             ¿Todavía no tienes cuenta? Regístrate
           </Text>
         </TouchableOpacity>
-
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -247,7 +221,6 @@ export default function LoginScreen({ navigation }: any) {
 
 // ESTILOS DE TRADY
 const styles = StyleSheet.create({
-
   keyboardContainer: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,
@@ -360,5 +333,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: Spacing.xl,
   },
-
 });
