@@ -14,7 +14,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NFCReaderUsageDescription": "TRADY necesita acceso al lector NFC para identificar los materiales y objetos del sistema."
+        "NFCReaderUsageDescription": "TRADY necesita acceso al lector NFC para identificar los materiales y objetos del sistema.",
+        "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.trady.app"
     },
@@ -44,10 +45,16 @@
       [
         "react-native-nfc-manager",
         {
-          "nfcPermission": "TRADY necesita NFC para escanear las etiquetas de los materiales."
+          "nfcPermission": "TRADY necesita NFC para escanear las etiquetas de los materiales.",
+          "includeNdefEntitlement": false
         }
       ],
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "c314cdb3-c998-467d-930c-54739b2acd70"
+      }
+    }
   }
 }

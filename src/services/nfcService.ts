@@ -16,16 +16,28 @@ export const nfcService = {
   },
 
   // Escanear una etiqueta NFC y obtener su UID
+
   async scanTagUID(): Promise<string | null> {
+    let requested = false;
+
     try {
-      await NfcManager.requestTechnology(NfcTech.Ndef);
+      await NfcManager.requestTechnology(NfcTech.NfcA);
+      requested = true;
+
       const tag = await NfcManager.getTag();
       return tag?.id || null;
     } catch (error) {
       console.warn('Error leyendo la etiqueta NFC:', error);
       return null;
     } finally {
-      NfcManager.cancelTechnologyRequest();
+      if (requested) {
+        try {
+          await NfcManager.cancelTechnologyRequest();
+        } catch (error) {
+          console.warn('Error al cerrar la lectura NFC:', error);
+        }
+      }
     }
   }
+
 };
