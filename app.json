@@ -15,7 +15,8 @@
       "supportsTablet": true,
       "infoPlist": {
         "NFCReaderUsageDescription": "TRADY necesita acceso al lector NFC para identificar los materiales y objetos del sistema."
-      }
+      },
+      "bundleIdentifier": "com.trady.app"
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
@@ -25,8 +26,10 @@
       },
       "permissions": [
         "android.permission.NFC",
-        "android.permission.CAMERA"
-      ]
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.trady.app"
     },
     "web": {
       "favicon": "./assets/favicon.png"
