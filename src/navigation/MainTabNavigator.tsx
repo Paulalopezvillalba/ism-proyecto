@@ -2,11 +2,11 @@ import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 
-import HomeScreen from "../screens/main/HomeScreen";
-import CatalogScreen from "../screens/main/CatalogScreen";
-import ScanScreen from "../screens/main/ScanScreen";
-import LoansScreen from "../screens/main/LoansScreen";
-import ProfileScreen from "../screens/main/ProfileScreen";
+import HomeScreen from "../screens/shared/HomeScreen";
+import CatalogScreen from "../screens/shared/CatalogScreen";
+import ScanScreen from "../screens/shared/ScanScreen";
+import LoansScreen from "../screens/shared/LoansScreen";
+import ProfileScreen from "../screens/shared/ProfileScreen";
 
 import { Colors, Typography } from "../theme";
 
