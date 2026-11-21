@@ -1,4 +1,4 @@
-export type IncidenceType = 'DAMAGE' | 'LOSS' | 'DELAY' | 'MISUSE';
+export type IncidenceType = 'DAMAGE' | 'MISUSE';
 
 export interface Incidence {
   id: string;
