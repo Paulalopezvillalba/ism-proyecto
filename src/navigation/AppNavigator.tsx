@@ -6,6 +6,8 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
+import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
+import ItemFormScreen from "../screens/shared/ItemFormScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
 import { useAuth } from "../context/AuthContext";
@@ -17,7 +19,14 @@ export type AuthStackParamList = {
   ForgotPassword: undefined;
 };
 
+export type MainStackParamList = {
+  Tabs: undefined;
+  ItemDetail: { itemId: string };
+  ItemForm: { itemId?: string } | undefined;
+};
+
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
+const MainStack = createNativeStackNavigator<MainStackParamList>();
 
 function AuthNavigator() {
   return (
@@ -29,6 +38,39 @@ function AuthNavigator() {
       <AuthStack.Screen name="Register" component={RegisterScreen} />
       <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
     </AuthStack.Navigator>
+  );
+}
+
+function MainNavigator() {
+  const { role } = useAuth();
+
+  return (
+    <MainStack.Navigator
+      screenOptions={{
+        headerStyle: { backgroundColor: Colors.backgroundLight },
+        headerTintColor: Colors.primaryDark,
+        headerTitleStyle: { fontFamily: "NunitoSans_800ExtraBold" },
+        headerShadowVisible: false,
+      }}
+    >
+      <MainStack.Screen
+        name="Tabs"
+        component={MainTabNavigator}
+        options={{ headerShown: false }}
+      />
+      <MainStack.Screen
+        name="ItemDetail"
+        component={ItemDetailScreen}
+        options={{ title: "Artículo" }}
+      />
+      {role === "admin" && (
+        <MainStack.Screen
+          name="ItemForm"
+          component={ItemFormScreen}
+          options={{ title: "Artículo" }}
+        />
+      )}
+    </MainStack.Navigator>
   );
 }
 
@@ -47,7 +89,7 @@ export default function AppNavigator() {
 
   return (
     <NavigationContainer>
-      {isAuthenticated ? <MainTabNavigator /> : <AuthNavigator />}
+      {isAuthenticated ? <MainNavigator /> : <AuthNavigator />}
     </NavigationContainer>
   );
 }
