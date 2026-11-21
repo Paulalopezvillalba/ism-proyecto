@@ -14,7 +14,6 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NFCReaderUsageDescription": "TRADY necesita acceso al lector NFC para identificar los materiales y objetos del sistema.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.trady.app"
@@ -26,9 +25,7 @@
         "backgroundColor": "#ffffff"
       },
       "permissions": [
-        "android.permission.NFC",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.CAMERA"
       ],
       "package": "com.trady.app"
     },
@@ -39,14 +36,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "TRADY necesita acceso a la cámara para tomar fotos de la devolución del material."
-        }
-      ],
-      [
-        "react-native-nfc-manager",
-        {
-          "nfcPermission": "TRADY necesita NFC para escanear las etiquetas de los materiales.",
-          "includeNdefEntitlement": false
+          "cameraPermission": "TRADY necesita acceso a la cámara para escanear los códigos QR de los materiales y fotografiar su estado en las devoluciones."
         }
       ],
       "expo-font"
