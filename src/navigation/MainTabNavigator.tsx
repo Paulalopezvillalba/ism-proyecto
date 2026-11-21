@@ -6,7 +6,8 @@ import HomeScreen from "../screens/shared/HomeScreen";
 import CatalogScreen from "../screens/shared/CatalogScreen";
 import ScanScreen from "../screens/shared/ScanScreen";
 import LoansScreen from "../screens/shared/LoansScreen";
-import ProfileScreen from "../screens/shared/ProfileScreen";
+import UserProfileScreen from "../screens/user/ProfileScreen";
+import AdminProfileScreen from "../screens/admin/ProfileScreen";
 
 import { useAuth } from "../context/AuthContext";
 import { Colors, Typography } from "../theme";
@@ -34,6 +35,7 @@ const TAB_ICONS: Record<keyof MainTabParamList, string> = {
 export default function MainTabNavigator() {
   const { role } = useAuth();
   const isAdmin = role === "admin";
+  const ProfileComponent = isAdmin ? AdminProfileScreen : UserProfileScreen;
 
   return (
     <Tab.Navigator
@@ -75,7 +77,11 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
       {!isAdmin && <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />}
-      <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Perfil" }} />
+      <Tab.Screen
+        name="Profile"
+        component={ProfileComponent}
+        options={{ title: "Perfil" }}
+      />
     </Tab.Navigator>
   );
 }
