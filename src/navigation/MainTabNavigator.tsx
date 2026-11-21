@@ -8,6 +8,7 @@ import ScanScreen from "../screens/shared/ScanScreen";
 import LoansScreen from "../screens/shared/LoansScreen";
 import ProfileScreen from "../screens/shared/ProfileScreen";
 
+import { useAuth } from "../context/AuthContext";
 import { Colors, Typography } from "../theme";
 
 export type MainTabParamList = {
@@ -20,15 +21,20 @@ export type MainTabParamList = {
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-const TAB_ICONS: Record<keyof MainTabParamList, keyof typeof Ionicons.glyphMap> = {
+type IconName = keyof typeof Ionicons.glyphMap;
+
+const TAB_ICONS: Record<keyof MainTabParamList, string> = {
   Home: "home",
   Catalog: "grid",
-  Scan: "scan",
+  Scan: "qr-code",
   Loans: "book",
   Profile: "person",
 };
 
 export default function MainTabNavigator() {
+  const { role } = useAuth();
+  const isAdmin = role === "admin";
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -48,16 +54,25 @@ export default function MainTabNavigator() {
           fontSize: 11,
         },
         tabBarIcon: ({ color, size, focused }) => {
-          const baseName = TAB_ICONS[route.name];
-          const iconName = focused
-            ? (baseName as keyof typeof Ionicons.glyphMap)
-            : (`${baseName}-outline` as keyof typeof Ionicons.glyphMap);
-          return <Ionicons name={iconName} size={size} color={color} />;
+          const base = TAB_ICONS[route.name];
+          const name = (focused ? base : `${base}-outline`) as IconName;
+          return <Ionicons name={name} size={size} color={color} />;
         },
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Inicio" }} />
-      <Tab.Screen name="Catalog" component={CatalogScreen} options={{ title: "Catálogo" }} />
+      <Tab.Screen
+        name="Catalog"
+        component={CatalogScreen}
+        options={{
+          title: isAdmin ? "Inventario" : "Catálogo",
+          headerShown: true,
+          headerStyle: { backgroundColor: Colors.backgroundLight },
+          headerTintColor: Colors.primaryDark,
+          headerTitleStyle: { fontFamily: "NunitoSans_800ExtraBold" },
+          headerShadowVisible: false,
+        }}
+      />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
       <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Perfil" }} />

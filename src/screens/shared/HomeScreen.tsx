@@ -16,9 +16,10 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 type Props = BottomTabScreenProps<MainTabParamList, "Home">;
 
 export default function HomeScreen({ navigation }: Props) {
-  const { userData } = useAuth();
+  const { userData, adminData, role } = useAuth();
 
-  const firstName = userData?.name ?? "usuario";
+  const firstName = adminData?.name ?? userData?.name ?? "usuario";
+  const isAdmin = role === "admin";
 
   return (
     <ScrollView
@@ -31,7 +32,7 @@ export default function HomeScreen({ navigation }: Props) {
         <View>
           <Text style={styles.greeting}>Hola, {firstName} 👋</Text>
           <Text style={styles.subGreeting}>
-            ¿Qué necesitas hoy?
+            {isAdmin ? "Panel de administración" : "¿Qué necesitas hoy?"}
           </Text>
         </View>
 
@@ -53,8 +54,8 @@ export default function HomeScreen({ navigation }: Props) {
           style={[styles.actionCard, { backgroundColor: Colors.primary }]}
           onPress={() => navigation.navigate("Scan")}
         >
-          <Ionicons name="scan" size={32} color={Colors.textLight} />
-          <Text style={styles.actionTitleLight}>Escanear NFC</Text>
+          <Ionicons name="qr-code-outline" size={32} color={Colors.textLight} />
+          <Text style={styles.actionTitleLight}>Escanear QR</Text>
           <Text style={styles.actionSubLight}>Identifica un material</Text>
         </TouchableOpacity>
 
@@ -63,8 +64,12 @@ export default function HomeScreen({ navigation }: Props) {
           onPress={() => navigation.navigate("Catalog")}
         >
           <Ionicons name="grid" size={32} color={Colors.textLight} />
-          <Text style={styles.actionTitleLight}>Catálogo</Text>
-          <Text style={styles.actionSubLight}>Explora materiales</Text>
+          <Text style={styles.actionTitleLight}>
+            {isAdmin ? "Inventario" : "Catálogo"}
+          </Text>
+          <Text style={styles.actionSubLight}>
+            {isAdmin ? "Gestiona materiales" : "Explora materiales"}
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
