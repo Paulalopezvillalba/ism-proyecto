@@ -75,7 +75,7 @@ function MainNavigator() {
 }
 
 export default function AppNavigator() {
-  const { firebaseUser, accountCollection, loading } = useAuth();
+  const { firebaseUser, role, loading } = useAuth();
 
   if (loading) {
     return (
@@ -85,7 +85,8 @@ export default function AppNavigator() {
     );
   }
 
-  const isAuthenticated = !!firebaseUser?.emailVerified && accountCollection !== null;
+  // Sesión iniciada + correo verificado + perfil existente en users o admins
+  const isAuthenticated = !!firebaseUser?.emailVerified && role !== null;
 
   return (
     <NavigationContainer>
