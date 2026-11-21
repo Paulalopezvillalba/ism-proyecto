@@ -33,7 +33,7 @@ function AuthNavigator() {
 }
 
 export default function AppNavigator() {
-  const { firebaseUser, loading } = useAuth();
+  const { firebaseUser, accountCollection, loading } = useAuth();
 
   if (loading) {
     return (
@@ -43,7 +43,7 @@ export default function AppNavigator() {
     );
   }
 
-  const isAuthenticated = !!firebaseUser?.emailVerified;
+  const isAuthenticated = !!firebaseUser?.emailVerified && accountCollection !== null;
 
   return (
     <NavigationContainer>

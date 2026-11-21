@@ -21,6 +21,7 @@ import {
 } from "firebase/auth";
 
 import { auth } from "../../../firebase";
+import { findAccount } from "../../services/accountService";
 
 import { Colors, Typography, Spacing } from "../../theme";
 
@@ -86,11 +87,40 @@ export default function LoginScreen({ navigation }: any) {
         return;
       }
 
-      // 6. Inicio de sesión correcto: el AuthContext cambia la navegación solo.
+      // Authentication valida la contraseña; la colección determina el perfil.
+      const account = await findAccount(credential.user);
+      if (!account) {
+        await signOut(auth).catch(() => {});
+        Alert.alert(
+          "Cuenta no configurada",
+          "Tu correo y contraseña son correctos, pero no existe un perfil asociado en users ni en admins. Contacta con el administrador."
+        );
+        return;
+      }
+
+      if (account.collection === "admins") {
+        Alert.alert(
+          "Sesión iniciada como administrador",
+          `Bienvenido${account.data.name ? `, ${account.data.name}` : ""}.`
+        );
+      }
+
+      // El AuthContext actualiza la navegación cuando termina de cargar el perfil.
     } catch (error: any) {
       console.log("Error en el inicio de sesión:", error);
 
-      if (error.code === "auth/invalid-credential") {
+      if (error instanceof Error && error.message === "ACCOUNT_IN_MULTIPLE_COLLECTIONS") {
+        await signOut(auth).catch(() => {});
+        Alert.alert(
+          "Cuenta ambigua",
+          "El correo aparece en users y admins. Contacta con el administrador para corregir los datos."
+        );
+      } else if (error.code === "permission-denied") {
+        Alert.alert(
+          "Sin permisos en Firestore",
+          "Firebase Authentication aceptó la cuenta, pero las reglas de Firestore no permiten consultar su perfil. Revisa los permisos de lectura de users y admins."
+        );
+      } else if (error.code === "auth/invalid-credential") {
         Alert.alert(
           "Datos incorrectos",
           "El correo o la contraseña no son correctos."

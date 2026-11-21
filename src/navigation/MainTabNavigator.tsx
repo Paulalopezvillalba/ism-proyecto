@@ -7,6 +7,8 @@ import CatalogScreen from "../screens/main/CatalogScreen";
 import ScanScreen from "../screens/main/ScanScreen";
 import LoansScreen from "../screens/main/LoansScreen";
 import ProfileScreen from "../screens/main/ProfileScreen";
+import AdminHomeScreen from "../screens/main/AdminHomeScreen";
+import { useAuth } from "../context/AuthContext";
 
 import { Colors, Typography } from "../theme";
 
@@ -29,6 +31,9 @@ const TAB_ICONS: Record<keyof MainTabParamList, keyof typeof Ionicons.glyphMap> 
 };
 
 export default function MainTabNavigator() {
+  const { accountCollection } = useAuth();
+  const isAdmin = accountCollection === "admins";
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -56,10 +61,10 @@ export default function MainTabNavigator() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Inicio" }} />
+      <Tab.Screen name="Home" component={isAdmin ? AdminHomeScreen : HomeScreen} options={{ title: isAdmin ? "Administración" : "Inicio" }} />
       <Tab.Screen name="Catalog" component={CatalogScreen} options={{ title: "Catálogo" }} />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
-      <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />
+      {!isAdmin && <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />}
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Perfil" }} />
     </Tab.Navigator>
   );

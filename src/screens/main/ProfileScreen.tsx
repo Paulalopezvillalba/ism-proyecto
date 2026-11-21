@@ -24,10 +24,11 @@ const DEGREE_LABELS: Record<string, string> = {
 };
 
 export default function ProfileScreen() {
-  const { userData, firebaseUser } = useAuth();
+  const { userData, adminData, accountCollection, firebaseUser } = useAuth();
+  const profile = accountCollection === "admins" ? adminData : userData;
 
-  const initials = `${userData?.name?.[0] ?? ""}${
-    userData?.lastname?.[0] ?? ""
+  const initials = `${profile?.name?.[0] ?? ""}${
+    profile?.lastname?.[0] ?? ""
   }`.toUpperCase();
 
   const handleLogout = () => {
@@ -58,9 +59,15 @@ export default function ProfileScreen() {
         </View>
 
         <Text style={styles.name}>
-          {userData?.name ?? "—"} {userData?.lastname ?? ""}
+          {profile?.name ?? "—"} {profile?.lastname ?? ""}
         </Text>
-        <Text style={styles.email}>{userData?.email ?? firebaseUser?.email ?? "—"}</Text>
+        <Text style={styles.email}>{profile?.email ?? firebaseUser?.email ?? "—"}</Text>
+
+        {accountCollection === "admins" && (
+          <View style={styles.degreeBadge}>
+            <Text style={styles.degreeText}>Administrador</Text>
+          </View>
+        )}
 
         {userData?.degree && (
           <View style={styles.degreeBadge}>
@@ -79,7 +86,7 @@ export default function ProfileScreen() {
       </View>
 
       {/* ESTADÍSTICAS */}
-      <View style={styles.statsRow}>
+      {userData && <View style={styles.statsRow}>
         <View style={styles.statBox}>
           <Text style={styles.statValue}>{userData?.loaned_items?.length ?? 0}</Text>
           <Text style={styles.statLabel}>Préstamos activos</Text>
@@ -89,7 +96,7 @@ export default function ProfileScreen() {
           <Text style={styles.statValue}>{userData?.punishment ?? 0}</Text>
           <Text style={styles.statLabel}>Penalizaciones</Text>
         </View>
-      </View>
+      </View>}
 
       {/* CERRAR SESIÓN */}
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
