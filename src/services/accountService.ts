@@ -16,19 +16,36 @@ export type Account =
   | { collection: "users"; data: User }
   | { collection: "admins"; data: Admin };
 
+function isPermissionDenied(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "permission-denied"
+  );
+}
+
 /** Resolves the signed-in account from its Firestore collection membership. */
 export async function findAccount(firebaseUser: FirebaseUser): Promise<Account | null> {
-  const email = firebaseUser.email?.trim().toLowerCase();
-  if (!email) return null;
-
-  const userByUid = await getDoc(doc(db, "users", firebaseUser.uid));
-  const [userByEmail, adminByEmail] = await Promise.all([
-    getDocs(query(collection(db, "users"), where("email", "==", email), limit(1))),
-    getDocs(query(collection(db, "admins"), where("email", "==", email), limit(1))),
+  const [userResult, adminResult] = await Promise.allSettled([
+    getDoc(doc(db, "users", firebaseUser.uid)),
+    getDoc(doc(db, "admins", firebaseUser.uid)),
   ]);
 
-  const userDoc = userByUid.exists() ? userByUid : userByEmail.docs[0];
-  const adminDoc = adminByEmail.docs[0];
+  const errors = [userResult, adminResult]
+    .filter((result) => result.status === "rejected")
+    .map((result) => result.reason);
+  const unexpectedError = errors.find((error) => !isPermissionDenied(error));
+  if (unexpectedError) throw unexpectedError;
+
+  const userDoc =
+    userResult.status === "fulfilled" && userResult.value.exists()
+      ? userResult.value
+      : null;
+  const adminDoc =
+    adminResult.status === "fulfilled" && adminResult.value.exists()
+      ? adminResult.value
+      : null;
 
   // Ambiguous membership should never grant access to either account area.
   if (userDoc && adminDoc) {
@@ -48,6 +65,9 @@ export async function findAccount(firebaseUser: FirebaseUser): Promise<Account |
       data: { ...(adminDoc.data() as Omit<Admin, "id">), id: adminDoc.id },
     };
   }
+
+  const permissionError = errors.find(isPermissionDenied);
+  if (permissionError) throw permissionError;
 
   return null;
 }
