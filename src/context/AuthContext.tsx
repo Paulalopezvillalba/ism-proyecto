@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "../../firebase";
 import type { User } from "../types/user";
 import type { Admin } from "../types/admin";
@@ -31,46 +31,82 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    let unsubProfile: (() => void) | undefined;
+
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      // Limpiar el listener anterior si cambia la sesión
+      if (unsubProfile) {
+        unsubProfile();
+        unsubProfile = undefined;
+      }
+
       setFirebaseUser(fbUser);
       setRole(null);
       setUserData(null);
       setAdminData(null);
 
-      if (fbUser && fbUser.emailVerified) {
-        try {
-          // 1. ¿Es administrador?
-          const adminSnap = await getDoc(doc(db, "admins", fbUser.uid));
-          if (adminSnap.exists()) {
-            const data = adminSnap.data() as Partial<Admin>;
-            setAdminData({
-              id: adminSnap.id,
-              name: data.name ?? "",
-              lastname: data.lastname ?? "",
-              email: data.email ?? fbUser.email ?? "",
-              departments: data.departments ?? [],
-            });
-            setRole("admin");
-          } else {
-            // 2. Si no, usuario normal
-            const userSnap = await getDoc(doc(db, "users", fbUser.uid));
-            if (userSnap.exists()) {
-              setUserData({
-                ...(userSnap.data() as Omit<User, "id">),
-                id: userSnap.id,
-              });
-              setRole("user");
-            }
-          }
-        } catch (e) {
-          console.warn("Error cargando perfil:", e);
-        }
+      if (!fbUser || !fbUser.emailVerified) {
+        setLoading(false);
+        return;
       }
 
-      setLoading(false);
+      try {
+        // 1. ¿Es administrador? Solo el primer getDoc es one-shot
+        const adminSnap = await getDoc(doc(db, "admins", fbUser.uid));
+
+        if (adminSnap.exists()) {
+          // 2a. Listener en tiempo real para admin
+          unsubProfile = onSnapshot(
+            doc(db, "admins", fbUser.uid),
+            (snap) => {
+              if (snap.exists()) {
+                const data = snap.data() as Partial<Admin>;
+                setAdminData({
+                  id: snap.id,
+                  name: data.name ?? "",
+                  lastname: data.lastname ?? "",
+                  email: data.email ?? fbUser.email ?? "",
+                  departments: data.departments ?? [],
+                });
+                setRole("admin");
+              }
+              setLoading(false);
+            },
+            (err) => {
+              console.warn("Error en snapshot de admin:", err);
+              setLoading(false);
+            }
+          );
+        } else {
+          // 2b. Listener en tiempo real para usuario
+          unsubProfile = onSnapshot(
+            doc(db, "users", fbUser.uid),
+            (snap) => {
+              if (snap.exists()) {
+                setUserData({
+                  ...(snap.data() as Omit<User, "id">),
+                  id: snap.id,
+                });
+                setRole("user");
+              }
+              setLoading(false);
+            },
+            (err) => {
+              console.warn("Error en snapshot de usuario:", err);
+              setLoading(false);
+            }
+          );
+        }
+      } catch (e) {
+        console.warn("Error cargando perfil:", e);
+        setLoading(false);
+      }
     });
 
-    return unsubscribe;
+    return () => {
+      unsubAuth();
+      if (unsubProfile) unsubProfile();
+    };
   }, []);
 
   return (

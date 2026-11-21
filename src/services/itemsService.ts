@@ -3,7 +3,7 @@ import {
   query, updateDoc, where,
 } from "firebase/firestore";
 import { db } from "../../firebase";
-import type { Item, ItemInput, ItemDepartment } from "../types/item";
+import type { Item, ItemInput, ItemDepartment, ItemState } from "../types/item";
 import type { Degree } from "../types/user";
 
 const itemsRef = collection(db, "items");
@@ -73,7 +73,13 @@ async function generateUniqueTag(): Promise<string> {
 
 // ---------- Escritura (admin) ----------
 
-export type NewItemData = Omit<ItemInput, "tag" | "state" | "photo" | "id_admin">;
+export type NewItemData = Omit<
+  ItemInput,
+  "tag" | "state" | "photo" | "id_admin"
+> & {
+  photo?: string;
+  state?: ItemState;
+};
 
 export async function createItem(
   data: NewItemData,
@@ -83,14 +89,14 @@ export async function createItem(
   const ref = await addDoc(itemsRef, {
     ...data,
     tag,
-    state: "AVAILABLE",
-    photo: "",
+    state: data.state ?? "AVAILABLE",
+    photo: data.photo ?? "",
     id_admin: adminId,
   });
   return ref.id;
 }
 
-// En edición no se tocan tag, state, photo ni id_admin
+// En edición no se tocan tag, state ni id_admin
 export async function updateItem(
   id: string,
   data: NewItemData

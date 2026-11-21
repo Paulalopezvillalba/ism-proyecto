@@ -9,10 +9,16 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import type { CompositeNavigationProp } from "@react-navigation/native";
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { signOut, updatePassword } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../../firebase";
 import { useAuth } from "../../context/AuthContext";
+import type { MainStackParamList } from "../../navigation/AppNavigator";
+import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import { Colors, Typography, Spacing } from "../../theme";
 
 interface AdminProfile {
@@ -22,7 +28,13 @@ interface AdminProfile {
   departments?: string[];
 }
 
+type ProfileNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, "Profile">,
+  NativeStackNavigationProp<MainStackParamList>
+>;
+
 export default function AdminProfileScreen() {
+  const navigation = useNavigation<ProfileNavigation>();
   const { adminData, firebaseUser } = useAuth();
   const [profileData, setProfileData] = useState<AdminProfile | null>(
     adminData ?? null
@@ -274,6 +286,32 @@ export default function AdminProfileScreen() {
         </TouchableOpacity>
       )}
 
+      {/* INVENTARIO */}
+      {!isEditing && (
+        <View style={styles.inventoryCard}>
+          <Text style={styles.sectionTitle}>Inventario</Text>
+          <Text style={styles.inventoryText}>
+            Los artículos que crees se guardan en la base de datos y los usuarios
+            con acceso a su carrera los verán en el catálogo.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.addItemButton}
+            onPress={() => navigation.navigate("ItemForm")}
+          >
+            <Ionicons name="add-circle-outline" size={20} color={Colors.textLight} />
+            <Text style={styles.addItemText}>Añadir artículo</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.viewInventoryButton}
+            onPress={() => navigation.navigate("Catalog")}
+          >
+            <Text style={styles.viewInventoryText}>Ver inventario</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* CERRAR SESIÓN */}
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
         <Ionicons name="log-out-outline" size={20} color={Colors.error} />
@@ -453,6 +491,42 @@ const styles = StyleSheet.create({
     ...Typography.button,
     color: Colors.primary,
     marginLeft: Spacing.sm,
+  },
+  inventoryCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusLarge,
+    padding: Spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: Spacing.md,
+  },
+  inventoryText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    fontSize: 14,
+    marginBottom: Spacing.md,
+  },
+  addItemButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.primary,
+    padding: Spacing.md,
+    borderRadius: Spacing.radiusMedium,
+  },
+  addItemText: {
+    ...Typography.button,
+    color: Colors.textLight,
+    marginLeft: Spacing.sm,
+  },
+  viewInventoryButton: {
+    alignItems: "center",
+    padding: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  viewInventoryText: {
+    ...Typography.button,
+    color: Colors.primary,
   },
   logoutButton: {
     flexDirection: "row",

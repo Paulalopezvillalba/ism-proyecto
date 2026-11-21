@@ -11,14 +11,27 @@ import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { getCatalogForUser, getItemsForAdmin } from "../../services/itemsService";
 import ItemCard from "../../components/ItemCard";
-import type { Item, ItemDepartment } from "../../types/item";
-import { DEPARTMENT_LABELS } from "../../utils/labels";
+import type { Item, ItemDepartment, ItemType } from "../../types/item";
+import { DEPARTMENT_LABELS, TYPE_LABELS } from "../../utils/labels";
 import { Colors, Typography, Spacing } from "../../theme";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, "Catalog">,
   NativeStackScreenProps<MainStackParamList>
 >;
+
+function Chip({
+  label, active, onPress,
+}: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[styles.chip, active && styles.chipActive]}
+    >
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
 
 export default function CatalogScreen({ navigation }: Props) {
   const { role, userData, adminData } = useAuth();
@@ -28,8 +41,11 @@ export default function CatalogScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState("");
   const [dept, setDept] = useState<ItemDepartment | "ALL">("ALL");
+  const [type, setType] = useState<ItemType | "ALL">("ALL");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -50,11 +66,15 @@ export default function CatalogScreen({ navigation }: Props) {
     }
   }, [isAdmin, adminData, userData]);
 
-  // Recarga cada vez que la pestaña vuelve a estar en primer plano
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load])
+  );
+
+  const typesPresent = useMemo(
+    () => Array.from(new Set(items.map((i) => i.type))),
+    [items]
   );
 
   const filtered = useMemo(() => {
@@ -62,9 +82,11 @@ export default function CatalogScreen({ navigation }: Props) {
     return items.filter(
       (i) =>
         (dept === "ALL" || i.department === dept) &&
+        (type === "ALL" || i.type === type) &&
+        (!onlyAvailable || i.state === "AVAILABLE") &&
         (!text || i.name.toLowerCase().includes(text))
     );
-  }, [items, search, dept]);
+  }, [items, search, dept, type, onlyAvailable]);
 
   const departments = isAdmin ? adminData?.departments ?? [] : [];
 
@@ -88,21 +110,34 @@ export default function CatalogScreen({ navigation }: Props) {
 
       {departments.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
-          {(["ALL", ...departments] as (ItemDepartment | "ALL")[]).map((d) => (
-            <TouchableOpacity
-              key={d}
-              onPress={() => setDept(d)}
-              style={[styles.chip, dept === d && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, dept === d && styles.chipTextActive]}>
-                {d === "ALL" ? "Todos" : DEPARTMENT_LABELS[d]}
-              </Text>
-            </TouchableOpacity>
+          <Chip label="Todos los departamentos" active={dept === "ALL"} onPress={() => setDept("ALL")} />
+          {departments.map((d) => (
+            <Chip key={d} label={DEPARTMENT_LABELS[d]} active={dept === d} onPress={() => setDept(d)} />
+          ))}
+        </ScrollView>
+      )}
+
+      {items.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips}>
+          <Chip
+            label="Solo disponibles"
+            active={onlyAvailable}
+            onPress={() => setOnlyAvailable((v) => !v)}
+          />
+          <Chip label="Todos los tipos" active={type === "ALL"} onPress={() => setType("ALL")} />
+          {typesPresent.map((t) => (
+            <Chip key={t} label={TYPE_LABELS[t]} active={type === t} onPress={() => setType(t)} />
           ))}
         </ScrollView>
       )}
 
       {error && <Text style={styles.error}>{error}</Text>}
+
+      {items.length > 0 && (
+        <Text style={styles.count}>
+          {filtered.length} {filtered.length === 1 ? "artículo" : "artículos"}
+        </Text>
+      )}
 
       <FlatList
         data={filtered}
@@ -125,7 +160,9 @@ export default function CatalogScreen({ navigation }: Props) {
         }
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {isAdmin
+            {items.length > 0
+              ? "Ningún artículo coincide con los filtros."
+              : isAdmin
               ? "Todavía no hay artículos en tus departamentos."
               : "No hay artículos disponibles para tu carrera."}
           </Text>
@@ -163,6 +200,7 @@ const styles = StyleSheet.create({
   chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   chipText: { ...Typography.small, color: Colors.primaryDark },
   chipTextActive: { color: Colors.textLight },
+  count: { ...Typography.small, color: Colors.textSecondary, marginBottom: Spacing.sm },
   error: { ...Typography.small, color: Colors.error, marginBottom: Spacing.sm },
   empty: { ...Typography.body, color: Colors.textSecondary, textAlign: "center", marginTop: Spacing.xl },
   addButton: {

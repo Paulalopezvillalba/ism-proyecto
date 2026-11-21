@@ -3,11 +3,15 @@ import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView,
   StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { createItem, getItemById, updateItem } from "../../services/itemsService";
+import { pickItemPhoto } from "../../services/photoService";
+import type { PhotoSource } from "../../services/photoService";
+import ItemImage from "../../components/ItemImage";
 import type { ItemDepartment, ItemType } from "../../types/item";
 import type { Degree } from "../../types/user";
 import { DEGREE_LABELS, DEPARTMENT_LABELS, TYPE_LABELS } from "../../utils/labels";
@@ -28,10 +32,15 @@ export default function ItemFormScreen({ navigation, route }: Props) {
   const [department, setDepartment] = useState<ItemDepartment | "">(departments[0] ?? "");
   const [type, setType] = useState<ItemType>("LAPTOP");
   const [daysLimit, setDaysLimit] = useState("7");
+  const [photo, setPhoto] = useState("");
+  const [showUrlInput, setShowUrlInput] = useState(false);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
   const [exclusive, setExclusive] = useState(false);
   const [degrees, setDegrees] = useState<Degree[]>([]);
   const [loadingItem, setLoadingItem] = useState(!!itemId);
   const [saving, setSaving] = useState(false);
+
+  const photoIsDataUri = photo.startsWith("data:");
 
   // Modo edición: precargar datos
   useEffect(() => {
@@ -45,6 +54,7 @@ export default function ItemFormScreen({ navigation, route }: Props) {
           setDepartment(item.department);
           setType(item.type);
           setDaysLimit(String(item.num_days_limit));
+          setPhoto(item.photo ?? "");
           setExclusive(item.exclusive);
           setDegrees(item.exclusive_degrees);
         }
@@ -59,14 +69,39 @@ export default function ItemFormScreen({ navigation, route }: Props) {
   const toggleDegree = (d: Degree) =>
     setDegrees((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
 
+  const handlePickPhoto = async (source: PhotoSource) => {
+    try {
+      setProcessingPhoto(true);
+      const result = await pickItemPhoto(source);
+      if (result) {
+        setPhoto(result);
+        setShowUrlInput(false);
+      }
+    } catch (e: any) {
+      if (e?.message === "CAMERA_PERMISSION_DENIED") {
+        Alert.alert(
+          "Permiso de cámara",
+          "Necesitas conceder acceso a la cámara en los ajustes del móvil para hacer la foto."
+        );
+      } else {
+        console.warn("Error obteniendo la foto:", e);
+        Alert.alert("Error", "No se ha podido procesar la foto. Inténtalo de nuevo.");
+      }
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
+
   const handleSave = async () => {
-    if (saving || !adminData) return;
+    if (saving || processingPhoto || !adminData) return;
 
     const days = Number(daysLimit);
     if (!name.trim()) return Alert.alert("Falta el nombre", "Escribe el nombre del artículo.");
     if (!department) return Alert.alert("Falta el departamento", "Selecciona un departamento.");
     if (!Number.isInteger(days) || days < 1 || days > 365)
       return Alert.alert("Plazo no válido", "Introduce un número de días entre 1 y 365.");
+    if (!photo.trim())
+      return Alert.alert("Falta la foto", "Haz una foto, elige una de la galería o indica una URL.");
     if (exclusive && degrees.length === 0)
       return Alert.alert("Falta la carrera", "Selecciona al menos una carrera con acceso exclusivo.");
 
@@ -78,6 +113,7 @@ export default function ItemFormScreen({ navigation, route }: Props) {
       exclusive,
       exclusive_degrees: exclusive ? degrees : [],
       num_days_limit: days,
+      photo: photo.trim(),
     };
 
     try {
@@ -110,6 +146,73 @@ export default function ItemFormScreen({ navigation, route }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        {/* FOTO */}
+        <Text style={styles.label}>Foto *</Text>
+
+        {photo.trim().length > 0 ? (
+          <ItemImage uri={photo.trim()} type={type} style={styles.preview} iconSize={48} />
+        ) : (
+          <View style={styles.previewEmpty}>
+            <Ionicons name="image-outline" size={40} color={Colors.textSecondary} />
+            <Text style={styles.previewEmptyText}>Todavía no has añadido ninguna foto</Text>
+          </View>
+        )}
+
+        <View style={styles.photoButtons}>
+          <TouchableOpacity
+            style={[styles.photoButton, processingPhoto && { opacity: 0.6 }]}
+            onPress={() => handlePickPhoto("camera")}
+            disabled={processingPhoto}
+          >
+            <Ionicons name="camera-outline" size={20} color={Colors.primary} />
+            <Text style={styles.photoButtonText}>Hacer foto</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.photoButton, processingPhoto && { opacity: 0.6 }]}
+            onPress={() => handlePickPhoto("library")}
+            disabled={processingPhoto}
+          >
+            <Ionicons name="images-outline" size={20} color={Colors.primary} />
+            <Text style={styles.photoButtonText}>Galería</Text>
+          </TouchableOpacity>
+        </View>
+
+        {processingPhoto && (
+          <View style={styles.processingRow}>
+            <ActivityIndicator size="small" color={Colors.primary} />
+            <Text style={styles.processingText}>Procesando foto…</Text>
+          </View>
+        )}
+
+        <View style={styles.photoLinks}>
+          <TouchableOpacity onPress={() => setShowUrlInput((v) => !v)}>
+            <Text style={styles.linkText}>
+              {showUrlInput ? "Ocultar enlace" : "Usar un enlace (URL)"}
+            </Text>
+          </TouchableOpacity>
+
+          {photo.length > 0 && (
+            <TouchableOpacity onPress={() => setPhoto("")}>
+              <Text style={styles.linkDanger}>Quitar foto</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {showUrlInput && (
+          <TextInput
+            style={styles.input}
+            value={photoIsDataUri ? "" : photo}
+            onChangeText={setPhoto}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            placeholder="https://..."
+            placeholderTextColor={Colors.textSecondary}
+          />
+        )}
+
+        {/* DATOS */}
         <Text style={styles.label}>Nombre</Text>
         <TextInput
           style={styles.input}
@@ -191,9 +294,9 @@ export default function ItemFormScreen({ navigation, route }: Props) {
         )}
 
         <TouchableOpacity
-          style={[styles.button, saving && { opacity: 0.6 }]}
+          style={[styles.button, (saving || processingPhoto) && { opacity: 0.6 }]}
           onPress={handleSave}
-          disabled={saving}
+          disabled={saving || processingPhoto}
         >
           {saving ? (
             <ActivityIndicator color={Colors.textLight} />
@@ -215,6 +318,25 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border,
     fontFamily: Typography.body.fontFamily, fontSize: Typography.body.fontSize, color: Colors.text,
   },
+  preview: { width: "100%", height: 200, borderRadius: Spacing.radiusMedium, marginBottom: Spacing.sm },
+  previewEmpty: {
+    width: "100%", height: 200, borderRadius: Spacing.radiusMedium, marginBottom: Spacing.sm,
+    backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border, borderStyle: "dashed",
+    justifyContent: "center", alignItems: "center",
+  },
+  previewEmptyText: { ...Typography.small, color: Colors.textSecondary, marginTop: Spacing.sm },
+  photoButtons: { flexDirection: "row", marginBottom: Spacing.sm },
+  photoButton: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    padding: Spacing.md, borderRadius: Spacing.radiusMedium, borderWidth: 1,
+    borderColor: Colors.primary, backgroundColor: Colors.surface, marginRight: Spacing.sm,
+  },
+  photoButtonText: { ...Typography.button, color: Colors.primary, marginLeft: Spacing.sm },
+  processingRow: { flexDirection: "row", alignItems: "center", marginBottom: Spacing.sm },
+  processingText: { ...Typography.small, color: Colors.textSecondary, marginLeft: Spacing.sm },
+  photoLinks: { flexDirection: "row", justifyContent: "space-between", marginBottom: Spacing.md },
+  linkText: { ...Typography.small, color: Colors.primary },
+  linkDanger: { ...Typography.small, color: Colors.error },
   pickerBox: {
     backgroundColor: Colors.surface, borderRadius: Spacing.radiusMedium,
     borderWidth: 1, borderColor: Colors.border, marginBottom: Spacing.md,

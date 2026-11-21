@@ -8,6 +8,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { deleteItem, getItemById } from "../../services/itemsService";
+import ItemImage from "../../components/ItemImage";
 import type { Item } from "../../types/item";
 import {
   DEGREE_LABELS, DEPARTMENT_LABELS, STATE_LABELS, TYPE_LABELS,
@@ -90,12 +91,31 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
     );
   }
 
+  const available = item.state === "AVAILABLE";
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{item.name}</Text>
+      <ItemImage
+        uri={item.photo}
+        type={item.type}
+        style={styles.hero}
+        iconSize={64}
+      />
+
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{item.name}</Text>
+        <View
+          style={[
+            styles.badge,
+            { backgroundColor: available ? Colors.success : Colors.warning },
+          ]}
+        >
+          <Text style={styles.badgeText}>{STATE_LABELS[item.state]}</Text>
+        </View>
+      </View>
+
       <Text style={styles.description}>{item.description || "Sin descripción."}</Text>
 
-      <Row label="Estado" value={STATE_LABELS[item.state]} />
       <Row label="Tipo" value={TYPE_LABELS[item.type]} />
       <Row label="Departamento" value={DEPARTMENT_LABELS[item.department]} />
       <Row label="Plazo máximo de préstamo" value={`${item.num_days_limit} días`} />
@@ -132,7 +152,11 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   container: { padding: Spacing.lg, backgroundColor: Colors.backgroundLight, flexGrow: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.backgroundLight, padding: Spacing.lg },
-  title: { ...Typography.heading, color: Colors.primaryDark },
+  hero: { width: "100%", height: 220, borderRadius: Spacing.radiusMedium, marginBottom: Spacing.md },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { ...Typography.heading, color: Colors.primaryDark, flex: 1, marginRight: Spacing.sm },
+  badge: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderRadius: Spacing.radiusRound },
+  badgeText: { ...Typography.small, color: Colors.textLight },
   description: { ...Typography.body, color: Colors.textSecondary, marginVertical: Spacing.md },
   row: { paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border },
   label: { ...Typography.small, color: Colors.textSecondary },
