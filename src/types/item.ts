@@ -9,8 +9,10 @@ export interface Item {
   department: ItemDepartment;
   type: ItemType;
   state: ItemState;
+  num_days_limit: number; //numero de dias máximo que puede estar prestamo
   photo: string; 
   exclusive: boolean;
   exclusive_degrees: string[]; // Carreras que tienen acceso exclusivo si exclusive es true
+  tag: string;
   id_admin: string; // FK del administrador que lo registró
 }

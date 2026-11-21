@@ -6,5 +6,5 @@ export interface Incidence {
   type: IncidenceType;
   description: string;
   id_user: string;
-  id_loan: string;
+  id_return: string;
 }
