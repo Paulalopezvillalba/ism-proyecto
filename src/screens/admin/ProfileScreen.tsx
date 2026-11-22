@@ -20,12 +20,14 @@ import { useAuth } from "../../context/AuthContext";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import { Colors, Typography, Spacing } from "../../theme";
+import { DEPARTMENT_LABELS } from "../../utils/labels";
+import type { ItemDepartment } from "../../types/item";
 
 interface AdminProfile {
   name: string;
   lastname: string;
   email?: string;
-  departments?: string[];
+  departments?: ItemDepartment[];
 }
 
 type ProfileNavigation = CompositeNavigationProp<
@@ -153,6 +155,13 @@ export default function AdminProfileScreen() {
     profileData?.lastname?.[0] ?? ""
   }`.toUpperCase();
 
+  // Lógica para traducir los departamentos
+  const departmentList = (profileData?.departments ?? []).map((code) => ({
+    code,
+    label: DEPARTMENT_LABELS[code] ?? code,
+  }));
+  const departmentsText = departmentList.map((d) => d.label).join(", ");
+
   const handleLogout = () => {
     Alert.alert("Cerrar sesión", "¿Seguro que quieres salir?", [
       { text: "Cancelar", style: "cancel" },
@@ -185,18 +194,24 @@ export default function AdminProfileScreen() {
         </Text>
         <Text style={styles.email}>{profileData?.email ?? firebaseUser?.email ?? "—"}</Text>
 
+        {/* BADGE DE ADMINISTRADOR */}
         <View style={styles.badgesRow}>
           <View style={styles.roleBadge}>
             <Ionicons name="shield-checkmark-outline" size={14} color={Colors.primary} />
             <Text style={styles.roleText}>Administrador</Text>
           </View>
-
-          {profileData?.departments && profileData.departments.length > 0 && (
-            <View style={styles.departmentBadge}>
-              <Text style={styles.departmentText}>{profileData.departments.join(", ")}</Text>
-            </View>
-          )}
         </View>
+
+        {/* CAJITAS DE DEPARTAMENTOS (Traducidas y con el mismo hueco) */}
+        {departmentList.length > 0 && (
+          <View style={styles.departmentsRow}>
+            {departmentList.map((d) => (
+              <View key={d.code} style={styles.departmentBadge}>
+                <Text style={styles.departmentText}>{d.label}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* FORMULARIO DE EDICIÓN */}
@@ -229,10 +244,10 @@ export default function AdminProfileScreen() {
             editable={false}
           />
 
-          <Text style={styles.inputLabel}>Departamento (no editable)</Text>
+          <Text style={styles.inputLabel}>Departamentos (no editable)</Text>
           <TextInput
             style={[styles.input, styles.disabledInput]}
-            value={profileData?.departments?.join(", ") ?? "Sin departamento asignado"}
+            value={departmentsText || "Sin departamento asignado"}
             editable={false}
           />
 
@@ -377,7 +392,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "center",
     gap: Spacing.xs,
-    marginTop: Spacing.md,
+    marginTop: Spacing.md, // Hueco entre correo y Administrador
   },
   roleBadge: {
     flexDirection: "row",
@@ -395,6 +410,16 @@ const styles = StyleSheet.create({
     fontFamily: Typography.button.fontFamily,
     marginLeft: 4,
   },
+  // NUEVO ESTILO: Fila para los departamentos con el mismo hueco superior
+  departmentsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    marginTop: Spacing.md, // Mismo hueco que entre correo y Administrador
+    width: "100%",
+  },
+  // ESTILOS ORIGINALES DE LAS CAJITAS MANTENIDOS
   departmentBadge: {
     backgroundColor: Colors.backgroundLight,
     paddingHorizontal: Spacing.md,
