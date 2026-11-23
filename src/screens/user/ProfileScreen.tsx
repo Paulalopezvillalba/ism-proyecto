@@ -9,7 +9,7 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { signOut } from "firebase/auth";
+import { signOut, updatePassword } from "firebase/auth";
 import { doc, updateDoc } from "firebase/firestore";
 import { Picker } from "@react-native-picker/picker";
 import { auth, db } from "../../../firebase";
@@ -45,6 +45,8 @@ export default function ProfileScreen() {
   const [name, setName] = useState(userData?.name ?? "");
   const [lastname, setLastname] = useState(userData?.lastname ?? "");
   const [degree, setDegree] = useState<Degree>(userData?.degree ?? "COMPUTING");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     setProfileData(userData);
@@ -58,6 +60,8 @@ export default function ProfileScreen() {
     setName(profileData.name);
     setLastname(profileData.lastname);
     setDegree(profileData.degree);
+    setNewPassword("");
+    setConfirmPassword("");
     setIsEditing(true);
   };
 
@@ -78,15 +82,42 @@ export default function ProfileScreen() {
       degree,
     };
 
+    const wantsPasswordChange = newPassword.length > 0 || confirmPassword.length > 0;
+    if (wantsPasswordChange) {
+      if (newPassword.length < 6) {
+        Alert.alert(
+          "Contraseña demasiado corta",
+          "La nueva contraseña debe tener al menos 6 caracteres."
+        );
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        Alert.alert("Error", "Las contraseñas no coinciden.");
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       await updateDoc(doc(db, "users", firebaseUser.uid), updatedFields);
       setProfileData({ ...profileData, ...updatedFields });
+      if (wantsPasswordChange) {
+        await updatePassword(firebaseUser, newPassword);
+      }
+      setNewPassword("");
+      setConfirmPassword("");
       setIsEditing(false);
-      Alert.alert("Perfil actualizado", "Se han guardado tus cambios.");
-    } catch (error) {
+      Alert.alert("Perfil actualizado", "Se han guardado tus cambios correctamente.");
+    } catch (error: any) {
       console.warn("Error actualizando el perfil:", error);
-      Alert.alert("No se pudo guardar", "Comprueba tu conexión e inténtalo de nuevo.");
+      if (error?.code === "auth/requires-recent-login") {
+        Alert.alert(
+          "Sesión expirada para cambiar la contraseña",
+          "Los datos del perfil se han guardado, pero para cambiar la contraseña debes cerrar sesión y volver a entrar."
+        );
+      } else {
+        Alert.alert("No se pudo guardar", "Comprueba tu conexión e inténtalo de nuevo.");
+      }
     } finally {
       setIsSaving(false);
     }
@@ -182,6 +213,29 @@ export default function ProfileScreen() {
             </Picker>
           </View>
 
+          <View style={styles.divider} />
+          <Text style={styles.sectionTitle}>Contraseña</Text>
+
+          <Text style={styles.inputLabel}>Nueva contraseña</Text>
+          <TextInput
+            style={styles.input}
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Dejar en blanco para mantener la actual"
+            secureTextEntry
+            autoCapitalize="none"
+          />
+
+          <Text style={styles.inputLabel}>Confirmar nueva contraseña</Text>
+          <TextInput
+            style={styles.input}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            placeholder="Repite la nueva contraseña"
+            secureTextEntry
+            autoCapitalize="none"
+          />
+
           <View style={styles.editActions}>
             <TouchableOpacity
               style={[styles.actionButton, styles.cancelButton]}
@@ -208,7 +262,7 @@ export default function ProfileScreen() {
           disabled={!profileData}
         >
           <Ionicons name="create-outline" size={20} color={Colors.primary} />
-          <Text style={styles.editButtonText}>Editar información</Text>
+          <Text style={styles.editButtonText}>Editar perfil y contraseña</Text>
         </TouchableOpacity>
       )}
 
@@ -354,6 +408,11 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.radiusMedium,
     marginBottom: Spacing.md,
     overflow: "hidden",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: Spacing.md,
   },
   editActions: {
     flexDirection: "row",

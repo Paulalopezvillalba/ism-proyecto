@@ -253,7 +253,7 @@ export default function AdminProfileScreen() {
 
           <View style={styles.divider} />
 
-          <Text style={styles.sectionTitle}>Cambiar contraseña (opcional)</Text>
+          <Text style={styles.sectionTitle}>Contraseña</Text>
 
           <Text style={styles.inputLabel}>Nueva contraseña</Text>
           <TextInput
