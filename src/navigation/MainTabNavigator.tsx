@@ -82,9 +82,13 @@ export default function MainTabNavigator() {
         }}
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
+
+      {/* Solo usuarios */}
       {!isAdmin && (
         <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />
       )}
+
+      {/* Solo admin */}
       {isAdmin && (
         <Tab.Screen
           name="Users"
@@ -99,8 +103,10 @@ export default function MainTabNavigator() {
           }}
         />
       )}
-      {!isAdmin && <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />}
-      {isAdmin && <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />}
+      {isAdmin && (
+        <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />
+      )}
+
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}

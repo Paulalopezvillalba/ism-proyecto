@@ -5,6 +5,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import QRCode from "react-native-qrcode-svg";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { deleteItem, getItemById } from "../../services/itemsService";
@@ -130,7 +131,26 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
 
       {role === "admin" && (
         <>
-          <Row label="Código de etiqueta (QR)" value={item.tag} />
+          {/* QR con el tag del artículo */}
+          <View style={styles.qrCard}>
+            <Text style={styles.qrTitle}>Código QR del artículo</Text>
+            {item.tag ? (
+              <>
+                <View style={styles.qrBox}>
+                  <QRCode
+                    value={item.tag}
+                    size={200}
+                    color="#000000"
+                    backgroundColor="#FFFFFF"
+                    quietZone={10}
+                  />
+                </View>
+                <Text style={styles.qrTag}>{item.tag}</Text>
+              </>
+            ) : (
+              <Text style={styles.value}>Este artículo no tiene etiqueta.</Text>
+            )}
+          </View>
 
           <View style={styles.actions}>
             <TouchableOpacity
@@ -161,6 +181,18 @@ const styles = StyleSheet.create({
   row: { paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border },
   label: { ...Typography.small, color: Colors.textSecondary },
   value: { ...Typography.body, color: Colors.text },
+  qrCard: {
+    alignItems: "center",
+    marginTop: Spacing.lg,
+    padding: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusMedium,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  qrTitle: { ...Typography.subheading, fontSize: 14, color: Colors.primaryDark, marginBottom: Spacing.md },
+  qrBox: { backgroundColor: "#FFFFFF", padding: Spacing.sm, borderRadius: Spacing.radiusMedium },
+  qrTag: { ...Typography.small, color: Colors.textSecondary, marginTop: Spacing.md, letterSpacing: 1 },
   actions: { marginTop: Spacing.xl },
   primaryButton: { backgroundColor: Colors.primary, padding: Spacing.md, borderRadius: Spacing.radiusMedium, alignItems: "center" },
   primaryText: { ...Typography.button, color: Colors.textLight },
