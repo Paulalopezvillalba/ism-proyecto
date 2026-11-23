@@ -9,6 +9,7 @@ import LoansScreen from "../screens/shared/LoansScreen";
 import UserProfileScreen from "../screens/user/ProfileScreen";
 import AdminProfileScreen from "../screens/admin/ProfileScreen";
 import UsersScreen from "../screens/admin/UsersScreen";
+import ReturnsScreen from "../screens/admin/ReturnsScreen";
 
 import { useAuth } from "../context/AuthContext";
 import { Colors, Typography } from "../theme";
@@ -19,6 +20,7 @@ export type MainTabParamList = {
   Scan: undefined;
   Loans: undefined;
   Users: undefined;
+  Returns: undefined;
   Profile: undefined;
 };
 
@@ -32,6 +34,7 @@ const TAB_ICONS: Record<keyof MainTabParamList, string> = {
   Scan: "qr-code",
   Loans: "book",
   Users: "people",
+  Returns: "return-down-back",
   Profile: "person",
 };
 
@@ -96,6 +99,8 @@ export default function MainTabNavigator() {
           }}
         />
       )}
+      {!isAdmin && <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />}
+      {isAdmin && <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />}
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}
