@@ -8,6 +8,7 @@ import RegisterScreen from "../screens/auth/RegisterScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
 import ItemFormScreen from "../screens/shared/ItemFormScreen";
+import UserDetailScreen from "../screens/admin/UserDetailScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
 import { useAuth } from "../context/AuthContext";
@@ -23,6 +24,7 @@ export type MainStackParamList = {
   Tabs: undefined;
   ItemDetail: { itemId: string };
   ItemForm: { itemId?: string } | undefined;
+  UserDetail: { userId: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -64,11 +66,18 @@ function MainNavigator() {
         options={{ title: "Artículo" }}
       />
       {role === "admin" && (
-        <MainStack.Screen
-          name="ItemForm"
-          component={ItemFormScreen}
-          options={{ title: "Artículo" }}
-        />
+        <>
+          <MainStack.Screen
+            name="ItemForm"
+            component={ItemFormScreen}
+            options={{ title: "Artículo" }}
+          />
+          <MainStack.Screen
+            name="UserDetail"
+            component={UserDetailScreen}
+            options={{ title: "Usuario" }}
+          />
+        </>
       )}
     </MainStack.Navigator>
   );
@@ -85,7 +94,6 @@ export default function AppNavigator() {
     );
   }
 
-  // Sesión iniciada + correo verificado + perfil existente en users o admins
   const isAuthenticated = !!firebaseUser?.emailVerified && role !== null;
 
   return (

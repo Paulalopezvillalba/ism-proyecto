@@ -44,7 +44,6 @@ export default function AdminProfileScreen() {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Campos editables
   const [name, setName] = useState(profileData?.name ?? "");
   const [lastname, setLastname] = useState(profileData?.lastname ?? "");
   const [newPassword, setNewPassword] = useState("");
@@ -59,7 +58,6 @@ export default function AdminProfileScreen() {
       return;
     }
 
-    // Respaldo directo a Firestore mientras AuthContext se estabiliza
     const fetchAdminFromFirestore = async () => {
       if (!firebaseUser?.uid) return;
       try {
@@ -97,8 +95,8 @@ export default function AdminProfileScreen() {
       return;
     }
 
-    // Validación de contraseña solo si el admin ha escrito algo en los campos
-    const wantsPasswordChange = newPassword.length > 0 || confirmPassword.length > 0;
+    const wantsPasswordChange =
+      newPassword.length > 0 || confirmPassword.length > 0;
     if (wantsPasswordChange) {
       if (newPassword.length < 6) {
         Alert.alert(
@@ -120,10 +118,8 @@ export default function AdminProfileScreen() {
 
     setIsSaving(true);
     try {
-      // 1. Actualizar nombre y apellidos en Firestore
       await updateDoc(doc(db, "admins", firebaseUser.uid), updatedFields);
 
-      // 2. Actualizar contraseña en Firebase Auth si se rellenó
       if (wantsPasswordChange) {
         await updatePassword(firebaseUser, newPassword);
       }
@@ -144,7 +140,10 @@ export default function AdminProfileScreen() {
           "Nombre y apellidos guardados, pero para cambiar la contraseña debes cerrar sesión y volver a entrar."
         );
       } else {
-        Alert.alert("No se pudo guardar", "Comprueba tu conexión e inténtalo de nuevo.");
+        Alert.alert(
+          "No se pudo guardar",
+          "Comprueba tu conexión e inténtalo de nuevo."
+        );
       }
     } finally {
       setIsSaving(false);
@@ -155,7 +154,6 @@ export default function AdminProfileScreen() {
     profileData?.lastname?.[0] ?? ""
   }`.toUpperCase();
 
-  // Lógica para traducir los departamentos
   const departmentList = (profileData?.departments ?? []).map((code) => ({
     code,
     label: DEPARTMENT_LABELS[code] ?? code,
@@ -192,17 +190,21 @@ export default function AdminProfileScreen() {
         <Text style={styles.name}>
           {profileData?.name ?? "—"} {profileData?.lastname ?? ""}
         </Text>
-        <Text style={styles.email}>{profileData?.email ?? firebaseUser?.email ?? "—"}</Text>
+        <Text style={styles.email}>
+          {profileData?.email ?? firebaseUser?.email ?? "—"}
+        </Text>
 
-        {/* BADGE DE ADMINISTRADOR */}
         <View style={styles.badgesRow}>
           <View style={styles.roleBadge}>
-            <Ionicons name="shield-checkmark-outline" size={14} color={Colors.primary} />
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={14}
+              color={Colors.primary}
+            />
             <Text style={styles.roleText}>Administrador</Text>
           </View>
         </View>
 
-        {/* CAJITAS DE DEPARTAMENTOS (Traducidas y con el mismo hueco) */}
         {departmentList.length > 0 && (
           <View style={styles.departmentsRow}>
             {departmentList.map((d) => (
@@ -284,11 +286,17 @@ export default function AdminProfileScreen() {
               <Text style={styles.cancelText}>Cancelar</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.actionButton, styles.saveButton, isSaving && styles.disabledButton]}
+              style={[
+                styles.actionButton,
+                styles.saveButton,
+                isSaving && styles.disabledButton,
+              ]}
               onPress={handleSave}
               disabled={isSaving}
             >
-              <Text style={styles.saveText}>{isSaving ? "Guardando…" : "Guardar"}</Text>
+              <Text style={styles.saveText}>
+                {isSaving ? "Guardando…" : "Guardar"}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -303,26 +311,49 @@ export default function AdminProfileScreen() {
 
       {/* INVENTARIO */}
       {!isEditing && (
-        <View style={styles.inventoryCard}>
+        <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Inventario</Text>
-          <Text style={styles.inventoryText}>
-            Los artículos que crees se guardan en la base de datos y los usuarios
-            con acceso a su carrera los verán en el catálogo.
+          <Text style={styles.sectionText}>
+            Los artículos que crees se guardan en la base de datos y los
+            usuarios con acceso a su carrera los verán en el catálogo.
           </Text>
 
           <TouchableOpacity
-            style={styles.addItemButton}
+            style={styles.primaryButton}
             onPress={() => navigation.navigate("ItemForm")}
           >
-            <Ionicons name="add-circle-outline" size={20} color={Colors.textLight} />
-            <Text style={styles.addItemText}>Añadir artículo</Text>
+            <Ionicons
+              name="add-circle-outline"
+              size={20}
+              color={Colors.textLight}
+            />
+            <Text style={styles.primaryButtonText}>Añadir artículo</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.viewInventoryButton}
+            style={styles.secondaryButton}
             onPress={() => navigation.navigate("Catalog")}
           >
-            <Text style={styles.viewInventoryText}>Ver inventario</Text>
+            <Text style={styles.secondaryButtonText}>Ver inventario</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* USUARIOS */}
+      {!isEditing && (
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Usuarios</Text>
+          <Text style={styles.sectionText}>
+            Consulta los usuarios registrados y gestiona sus penalizaciones. A
+            las 3 penalizaciones, la cuenta se bloquea automáticamente.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => navigation.navigate("Users")}
+          >
+            <Ionicons name="people-outline" size={20} color={Colors.textLight} />
+            <Text style={styles.primaryButtonText}>Gestionar usuarios</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -392,7 +423,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "center",
     gap: Spacing.xs,
-    marginTop: Spacing.md, // Hueco entre correo y Administrador
+    marginTop: Spacing.md,
   },
   roleBadge: {
     flexDirection: "row",
@@ -410,16 +441,14 @@ const styles = StyleSheet.create({
     fontFamily: Typography.button.fontFamily,
     marginLeft: 4,
   },
-  // NUEVO ESTILO: Fila para los departamentos con el mismo hueco superior
   departmentsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "center",
     gap: Spacing.sm,
-    marginTop: Spacing.md, // Mismo hueco que entre correo y Administrador
+    marginTop: Spacing.md,
     width: "100%",
   },
-  // ESTILOS ORIGINALES DE LAS CAJITAS MANTENIDOS
   departmentBadge: {
     backgroundColor: Colors.backgroundLight,
     paddingHorizontal: Spacing.md,
@@ -444,6 +473,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...Typography.subheading,
     color: Colors.primaryDark,
+    marginBottom: Spacing.sm,
+  },
+  sectionText: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    fontSize: 14,
     marginBottom: Spacing.md,
   },
   inputLabel: {
@@ -517,7 +552,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     marginLeft: Spacing.sm,
   },
-  inventoryCard: {
+  sectionCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.radiusLarge,
     padding: Spacing.lg,
@@ -525,13 +560,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: Spacing.md,
   },
-  inventoryText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    fontSize: 14,
-    marginBottom: Spacing.md,
-  },
-  addItemButton: {
+  primaryButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -539,17 +568,17 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderRadius: Spacing.radiusMedium,
   },
-  addItemText: {
+  primaryButtonText: {
     ...Typography.button,
     color: Colors.textLight,
     marginLeft: Spacing.sm,
   },
-  viewInventoryButton: {
+  secondaryButton: {
     alignItems: "center",
     padding: Spacing.md,
     marginTop: Spacing.xs,
   },
-  viewInventoryText: {
+  secondaryButtonText: {
     ...Typography.button,
     color: Colors.primary,
   },

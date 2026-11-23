@@ -8,6 +8,7 @@ import ScanScreen from "../screens/shared/ScanScreen";
 import LoansScreen from "../screens/shared/LoansScreen";
 import UserProfileScreen from "../screens/user/ProfileScreen";
 import AdminProfileScreen from "../screens/admin/ProfileScreen";
+import UsersScreen from "../screens/admin/UsersScreen";
 
 import { useAuth } from "../context/AuthContext";
 import { Colors, Typography } from "../theme";
@@ -17,6 +18,7 @@ export type MainTabParamList = {
   Catalog: undefined;
   Scan: undefined;
   Loans: undefined;
+  Users: undefined;
   Profile: undefined;
 };
 
@@ -29,6 +31,7 @@ const TAB_ICONS: Record<keyof MainTabParamList, string> = {
   Catalog: "grid",
   Scan: "qr-code",
   Loans: "book",
+  Users: "people",
   Profile: "person",
 };
 
@@ -76,7 +79,23 @@ export default function MainTabNavigator() {
         }}
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
-      {!isAdmin && <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />}
+      {!isAdmin && (
+        <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />
+      )}
+      {isAdmin && (
+        <Tab.Screen
+          name="Users"
+          component={UsersScreen}
+          options={{
+            title: "Usuarios",
+            headerShown: true,
+            headerStyle: { backgroundColor: Colors.backgroundLight },
+            headerTintColor: Colors.primaryDark,
+            headerTitleStyle: { fontFamily: "NunitoSans_800ExtraBold" },
+            headerShadowVisible: false,
+          }}
+        />
+      )}
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}
