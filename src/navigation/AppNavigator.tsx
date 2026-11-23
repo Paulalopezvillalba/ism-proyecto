@@ -7,7 +7,7 @@ import LoginScreen from "../screens/auth/LoginScreen";
 import RegisterScreen from "../screens/auth/RegisterScreen";
 import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
-import ItemFormScreen from "../screens/shared/ItemFormScreen";
+import ItemFormScreen from "../screens/admin/ItemFormScreen";
 import UserDetailScreen from "../screens/admin/UserDetailScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
