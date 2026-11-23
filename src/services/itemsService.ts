@@ -1,6 +1,6 @@
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs,
-  query, updateDoc, where,
+  query, updateDoc, where, limit,
 } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { Item, ItemInput, ItemDepartment, ItemState } from "../types/item";
@@ -46,8 +46,11 @@ export async function getItemById(id: string): Promise<Item | null> {
 
 // Para el escaneo QR (siguiente bloque)
 export async function getItemByTag(tag: string): Promise<Item | null> {
-  const snap = await getDocs(query(itemsRef, where("tag", "==", tag)));
-  return snap.empty ? null : toItem(snap.docs[0]);
+  const q = query(collection(db, "items"), where("tag", "==", tag), limit(1));
+  const snap = await getDocs(q);
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  return { ...(d.data() as Omit<Item, "id">), id: d.id };
 }
 
 // ---------- Etiqueta única ----------
