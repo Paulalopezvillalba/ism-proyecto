@@ -6,7 +6,10 @@ import { Colors, Typography, Spacing } from "../../theme";
 export default function LoansScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Mis préstamos</Text>
+      <Text style={styles.title}>Mis préstamos NUEVA</Text>
+      <Text style={{ color: "red", marginBottom: 8 }}>
+        DEBUG usuario={String(userData?.id)} | cargando={String(loading)} | error={String(error)} | préstamos={loans.length}
+      </Text>
 
       <View style={styles.emptyCard}>
         <Ionicons name="book-outline" size={60} color={Colors.primaryLight} />

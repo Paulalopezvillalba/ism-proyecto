@@ -20,6 +20,7 @@ export function useUserLoans(userId: string | undefined) {
 
     setLoading(true);
     setError(false);
+    console.log("[useUserLoans] escuchando préstamos de:", userId);
     let cancelled = false;
     let latest = 0;
 
@@ -29,6 +30,7 @@ export function useUserLoans(userId: string | undefined) {
       q,
       async (snap) => {
         const mySeq = ++latest;
+        console.log("[useUserLoans] docs recibidos:", snap.size);
         const raw = snap.docs.map(
           (d) => ({ ...(d.data() as Omit<Loan, "id">), id: d.id }) as Loan
         );

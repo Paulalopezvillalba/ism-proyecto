@@ -5,7 +5,8 @@ import { Ionicons } from "@expo/vector-icons";
 import HomeScreen from "../screens/shared/HomeScreen";
 import CatalogScreen from "../screens/shared/CatalogScreen";
 import ScanScreen from "../screens/shared/ScanScreen";
-import LoansScreen from "../screens/shared/LoansScreen";
+import UserLoansScreen from "../screens/user/LoansScreen";
+import AdminLoansScreen from "../screens/admin/LoansScreen";
 import UserProfileScreen from "../screens/user/ProfileScreen";
 import AdminProfileScreen from "../screens/admin/ProfileScreen";
 import UsersScreen from "../screens/admin/UsersScreen";
@@ -42,6 +43,7 @@ export default function MainTabNavigator() {
   const { role } = useAuth();
   const isAdmin = role === "admin";
   const ProfileComponent = isAdmin ? AdminProfileScreen : UserProfileScreen;
+  const LoansComponent = isAdmin ? AdminLoansScreen : UserLoansScreen;
 
   return (
     <Tab.Navigator
@@ -83,10 +85,8 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
 
-      {/* Solo usuarios */}
-      {!isAdmin && (
-        <Tab.Screen name="Loans" component={LoansScreen} options={{ title: "Préstamos" }} />
-      )}
+      {/* Para todos: cada rol ve su pantalla (usuario: los suyos, admin: todos) */}
+      <Tab.Screen name="Loans" component={LoansComponent} options={{ title: "Préstamos" }} />
 
       {/* Solo admin */}
       {isAdmin && (
