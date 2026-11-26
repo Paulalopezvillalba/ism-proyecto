@@ -27,6 +27,7 @@ import {
   getAdminNotifications,
   getUserNotifications,
 } from "../../services/notificationsService";
+import ActiveLoansPreview from "../../components/ActiveLoansPreview";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, "Home">,
@@ -220,19 +221,14 @@ export default function HomeScreen({ navigation }: Props) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.sectionTitle}>Préstamos activos</Text>
-
-        <View style={styles.emptyCard}>
-          <Ionicons
-            name="checkmark-circle-outline"
-            size={40}
-            color={Colors.success}
-          />
-          <Text style={styles.emptyTitle}>Consulta tus préstamos</Text>
-          <Text style={styles.emptySub}>
-            Las fechas límite y devoluciones aparecen en la pestaña Préstamos.
-          </Text>
-        </View>
+        <ActiveLoansPreview
+          isAdmin={isAdmin}
+          userId={userData?.id}
+          onSeeAll={() => navigation.navigate("Loans")}
+          onOpenItem={(itemId) =>
+            navigation.navigate("ItemDetail", { itemId })
+          }
+        />
 
         {isAdmin && (
           <>
