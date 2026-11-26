@@ -1,0 +1,134 @@
+import {
+  collection, doc, getDoc, writeBatch,
+} from "firebase/firestore";
+import { db } from "../../firebase";
+import type { Admin } from "../types/admin";
+import type { IncidenceType } from "../types/incidence";
+import type { Item } from "../types/item";
+import type { Loan } from "../types/loan";
+import type { Return } from "../types/return";
+import type { User } from "../types/user";
+
+const BLOCK_THRESHOLD = 3;
+
+export interface CreateIncidenceParams {
+  returnId: string;
+  type: IncidenceType;
+  description: string;
+  applyPunishment: boolean;
+  adminId: string;
+}
+
+/**
+ * Crea una incidencia sobre una devolución pendiente.
+ * Efectos secundarios (en un solo batch atómico):
+ *  - Crea el documento en "incidences".
+ *  - Marca la devolución como confirmed: true.
+ *  - Devuelve el artículo a AVAILABLE.
+ *  - Si applyPunishment: suma 1 al punishment del alumno y recalcula blocked.
+ */
+export async function createIncidence(
+  params: CreateIncidenceParams
+): Promise<string> {
+  const { returnId, type, description, applyPunishment, adminId } = params;
+
+  const desc = description.trim();
+  if (!desc) throw new Error("La descripción es obligatoria.");
+  if (desc.length < 10) {
+    throw new Error("La descripción debe tener al menos 10 caracteres.");
+  }
+
+  // 1. Verificar admin
+  const adminSnap = await getDoc(doc(db, "admins", adminId));
+  if (!adminSnap.exists()) {
+    throw new Error("Solo los administradores pueden crear incidencias.");
+  }
+  const departments = (adminSnap.data() as Admin).departments ?? [];
+  if (!departments.length) {
+    throw new Error("No tienes departamentos asignados.");
+  }
+
+  // 2. Cargar devolución
+  const returnSnap = await getDoc(doc(db, "returns", returnId));
+  if (!returnSnap.exists()) {
+    throw new Error("La devolución ya no existe.");
+  }
+  const returnRecord: Return = {
+    ...(returnSnap.data() as Omit<Return, "id">),
+    id: returnSnap.id,
+  };
+  if (returnRecord.confirmed) {
+    throw new Error("La devolución ya fue confirmada.");
+  }
+
+  // 3. Cargar préstamo asociado
+  const loanSnap = await getDoc(doc(db, "loans", returnRecord.id_loan));
+  if (!loanSnap.exists()) {
+    throw new Error("El préstamo asociado ya no existe.");
+  }
+  const loan: Loan = {
+    ...(loanSnap.data() as Omit<Loan, "id">),
+    id: loanSnap.id,
+  };
+  if (typeof loan.id_item !== "string" || !loan.id_item.trim()) {
+    throw new Error("El préstamo no tiene artículo asociado.");
+  }
+
+  // 4. Cargar artículo y usuario en paralelo
+  const [itemSnap, userSnap] = await Promise.all([
+    getDoc(doc(db, "items", loan.id_item)),
+    applyPunishment
+      ? getDoc(doc(db, "users", loan.id_user))
+      : Promise.resolve(null),
+  ]);
+
+  if (!itemSnap.exists()) {
+    throw new Error("El artículo del préstamo ya no existe.");
+  }
+  const item: Item = {
+    ...(itemSnap.data() as Omit<Item, "id">),
+    id: itemSnap.id,
+  };
+
+  // 5. Verificar que el artículo pertenece a un departamento del admin
+  // (esta comprobación no se persiste en el doc de incidence; es solo de seguridad)
+  if (!departments.includes(item.department)) {
+    throw new Error("El artículo no pertenece a uno de tus departamentos.");
+  }
+
+  // 6. Si hay que penalizar, leer el usuario
+  let user: User | null = null;
+  if (applyPunishment && userSnap?.exists()) {
+    user = {
+      ...(userSnap.data() as Omit<User, "id">),
+      id: userSnap.id,
+    };
+  }
+
+  // 7. Batch atómico
+  const batch = writeBatch(db);
+  const incidenceRef = doc(collection(db, "incidences"));
+
+  // Documento Incidence EXACTAMENTE con los campos del tipo original
+  batch.set(incidenceRef, {
+    date: new Date(),
+    type,
+    description: desc,
+    id_user: loan.id_user,
+    id_return: returnId,
+  });
+
+  batch.update(doc(db, "returns", returnId), { confirmed: true });
+  batch.update(doc(db, "items", item.id), { state: "AVAILABLE" });
+
+  if (applyPunishment && user) {
+    const newPunishment = (user.punishment ?? 0) + 1;
+    batch.update(doc(db, "users", user.id), {
+      punishment: newPunishment,
+      blocked: newPunishment >= BLOCK_THRESHOLD,
+    });
+  }
+
+  await batch.commit();
+  return incidenceRef.id;
+}

@@ -9,6 +9,7 @@ import {
   TextInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { signOut, updatePassword } from "firebase/auth";
 import { doc, updateDoc } from "firebase/firestore";
 import { Picker } from "@react-native-picker/picker";
@@ -38,6 +39,7 @@ const DEGREE_LABELS: Record<string, string> = {
 };
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const { userData, firebaseUser } = useAuth();
   const [profileData, setProfileData] = useState<User | null>(userData);
   const [isEditing, setIsEditing] = useState(false);
@@ -145,7 +147,13 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[
+        styles.container,
+        { paddingTop: insets.top + Spacing.md, paddingBottom: insets.bottom + Spacing.xxl },
+      ]}
+    >
       <Text style={styles.title}>Mi perfil</Text>
 
       {/* CABECERA CON AVATAR */}
@@ -295,8 +303,6 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: Spacing.lg,
-    paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.xxl,
   },
   title: {
     ...Typography.heading,

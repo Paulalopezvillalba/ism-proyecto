@@ -9,7 +9,6 @@ import UserLoansScreen from "../screens/user/LoansScreen";
 import AdminLoansScreen from "../screens/admin/LoansScreen";
 import UserProfileScreen from "../screens/user/ProfileScreen";
 import AdminProfileScreen from "../screens/admin/ProfileScreen";
-import UsersScreen from "../screens/admin/UsersScreen";
 import ReturnsScreen from "../screens/admin/ReturnsScreen";
 
 import { useAuth } from "../context/AuthContext";
@@ -20,7 +19,6 @@ export type MainTabParamList = {
   Catalog: undefined;
   Scan: undefined;
   Loans: undefined;
-  Users: undefined;
   Returns: undefined;
   Profile: undefined;
 };
@@ -34,7 +32,6 @@ const TAB_ICONS: Record<keyof MainTabParamList, string> = {
   Catalog: "grid",
   Scan: "qr-code",
   Loans: "book",
-  Users: "people",
   Returns: "return-down-back",
   Profile: "person",
 };
@@ -84,29 +81,10 @@ export default function MainTabNavigator() {
         }}
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
-
-      {/* Para todos: cada rol ve su pantalla (usuario: los suyos, admin: todos) */}
       <Tab.Screen name="Loans" component={LoansComponent} options={{ title: "Préstamos" }} />
-
-      {/* Solo admin */}
-      {isAdmin && (
-        <Tab.Screen
-          name="Users"
-          component={UsersScreen}
-          options={{
-            title: "Usuarios",
-            headerShown: true,
-            headerStyle: { backgroundColor: Colors.backgroundLight },
-            headerTintColor: Colors.primaryDark,
-            headerTitleStyle: { fontFamily: "NunitoSans_800ExtraBold" },
-            headerShadowVisible: false,
-          }}
-        />
-      )}
       {isAdmin && (
         <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />
       )}
-
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}

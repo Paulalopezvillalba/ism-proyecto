@@ -9,7 +9,9 @@ import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
 import ItemFormScreen from "../screens/admin/ItemFormScreen";
 import UserDetailScreen from "../screens/admin/UserDetailScreen";
+import UsersScreen from "../screens/admin/UsersScreen";
 import LoanScreen from "../screens/user/LoanScreen";
+import CreateIncidenceScreen from "../screens/admin/CreateIncidenceScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
 import { useAuth } from "../context/AuthContext";
@@ -26,7 +28,9 @@ export type MainStackParamList = {
   ItemDetail: { itemId: string };
   ItemForm: { itemId?: string } | undefined;
   UserDetail: { userId: string };
+  Users: undefined;
   Loan: { itemId: string };
+  CreateIncidence: { returnId: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -85,6 +89,16 @@ function MainNavigator() {
             name="UserDetail"
             component={UserDetailScreen}
             options={{ title: "Usuario" }}
+          />
+          <MainStack.Screen
+            name="Users"
+            component={UsersScreen}
+            options={{ title: "Usuarios" }}
+          />
+          <MainStack.Screen
+            name="CreateIncidence"
+            component={CreateIncidenceScreen}
+            options={{ title: "Crear incidencia" }}
           />
         </>
       )}

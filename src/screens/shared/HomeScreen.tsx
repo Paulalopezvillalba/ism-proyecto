@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -6,30 +6,103 @@ import {
   StyleSheet,
   ScrollView,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
 import { Colors, Typography, Spacing } from "../../theme";
 import type { MainTabParamList } from "../../navigation/MainTabNavigator";
+import type { MainStackParamList } from "../../navigation/AppNavigator";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
+import type { CompositeScreenProps } from "@react-navigation/native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { getReturnsOverview } from "../../services/returnsService";
 
-type Props = BottomTabScreenProps<MainTabParamList, "Home">;
+type Props = CompositeScreenProps<
+  BottomTabScreenProps<MainTabParamList, "Home">,
+  NativeStackScreenProps<MainStackParamList>
+>;
 
 export default function HomeScreen({ navigation }: Props) {
-  const { userData, adminData, role } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { userData, adminData, role, firebaseUser } = useAuth();
+  const [loadingNotif, setLoadingNotif] = useState(false);
 
   const firstName = adminData?.name ?? userData?.name ?? "usuario";
   const isAdmin = role === "admin";
 
+  const showNotifications = async () => {
+    if (loadingNotif) return;
+    setLoadingNotif(true);
+    try {
+      if (isAdmin && firebaseUser?.uid) {
+        const overview = await getReturnsOverview(firebaseUser.uid);
+        const toCreate = overview.loansToReturn.length;
+        const toConfirm = overview.returnsToConfirm.length;
+
+        if (toCreate === 0 && toConfirm === 0) {
+          Alert.alert(
+            "Notificaciones",
+            "No tienes acciones pendientes. Todo al día ✅"
+          );
+          return;
+        }
+
+        const lines: string[] = [];
+        if (toCreate > 0) {
+          lines.push(`• ${toCreate} ${toCreate === 1 ? "devolución" : "devoluciones"} por crear`);
+        }
+        if (toConfirm > 0) {
+          lines.push(
+            `• ${toConfirm} ${toConfirm === 1 ? "devolución" : "devoluciones"} por confirmar`
+          );
+        }
+        Alert.alert("Notificaciones", lines.join("\n"));
+      } else {
+        // Usuario normal
+        const lines: string[] = [];
+
+        if (userData?.blocked) {
+          lines.push("• Tu cuenta está bloqueada. Contacta con tu administrador.");
+        }
+        if (userData?.punishment && userData.punishment > 0) {
+          lines.push(
+            `• Tienes ${userData.punishment} ${userData.punishment === 1 ? "penalización" : "penalizaciones"}. Evita devolver tarde para no bloquear tu cuenta.`
+          );
+        }
+        if (userData?.loaned_items && userData.loaned_items.length > 0) {
+          lines.push(
+            `• Tienes ${userData.loaned_items.length} ${userData.loaned_items.length === 1 ? "préstamo activo" : "préstamos activos"}.`
+          );
+        }
+
+        if (lines.length === 0) {
+          Alert.alert("Notificaciones", "No tienes notificaciones nuevas.");
+        } else {
+          Alert.alert("Notificaciones", lines.join("\n"));
+        }
+      }
+    } catch (e) {
+      console.warn("Error cargando notificaciones:", e);
+      Alert.alert("Notificaciones", "No se han podido cargar. Inténtalo de nuevo.");
+    } finally {
+      setLoadingNotif(false);
+    }
+  };
+
   return (
     <ScrollView
       style={styles.screen}
-      contentContainerStyle={styles.container}
+      contentContainerStyle={[
+        styles.container,
+        { paddingTop: insets.top + Spacing.md, paddingBottom: insets.bottom + Spacing.xxl },
+      ]}
       showsVerticalScrollIndicator={false}
     >
       {/* HEADER */}
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.greeting}>Hola, {firstName} 👋</Text>
           <Text style={styles.subGreeting}>
             {isAdmin ? "Panel de administración" : "¿Qué necesitas hoy?"}
@@ -38,11 +111,14 @@ export default function HomeScreen({ navigation }: Props) {
 
         <TouchableOpacity
           style={styles.bellButton}
-          onPress={() =>
-            Alert.alert("Notificaciones", "Próximamente: verás aquí tus avisos.")
-          }
+          onPress={showNotifications}
+          disabled={loadingNotif}
         >
-          <Ionicons name="notifications-outline" size={22} color={Colors.primaryDark} />
+          {loadingNotif ? (
+            <ActivityIndicator size="small" color={Colors.primaryDark} />
+          ) : (
+            <Ionicons name="notifications-outline" size={22} color={Colors.primaryDark} />
+          )}
         </TouchableOpacity>
       </View>
 
@@ -101,6 +177,30 @@ export default function HomeScreen({ navigation }: Props) {
           Cuando solicites material, aparecerá aquí.
         </Text>
       </View>
+
+      {/* GESTIÓN DE USUARIOS (solo admin) */}
+      {isAdmin && (
+        <>
+          <Text style={styles.sectionTitle}>Gestión de usuarios</Text>
+
+          <TouchableOpacity
+            style={styles.adminCard}
+            onPress={() => navigation.navigate("Users")}
+            activeOpacity={0.85}
+          >
+            <View style={styles.adminIcon}>
+              <Ionicons name="people" size={26} color={Colors.textLight} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.adminTitle}>Usuarios</Text>
+              <Text style={styles.adminSub}>
+                Consulta alumnos y gestiona penalizaciones
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={22} color={Colors.textLight} />
+          </TouchableOpacity>
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -112,8 +212,6 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: Spacing.lg,
-    paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.xxl,
   },
   header: {
     flexDirection: "row",
@@ -137,6 +235,11 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.radiusRound,
     borderWidth: 1,
     borderColor: Colors.border,
+    minWidth: 42,
+    minHeight: 42,
+    justifyContent: "center",
+    alignItems: "center",
+    marginLeft: Spacing.md,
   },
   sectionTitle: {
     ...Typography.subheading,
@@ -192,6 +295,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderColor: Colors.border,
+    marginBottom: Spacing.lg,
   },
   emptyTitle: {
     ...Typography.subheading,
@@ -205,5 +309,33 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: Spacing.xs,
     fontSize: 14,
+  },
+  adminCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.radiusLarge,
+    padding: Spacing.md,
+    marginBottom: Spacing.md,
+  },
+  adminIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: Spacing.md,
+  },
+  adminTitle: {
+    ...Typography.subheading,
+    color: Colors.textLight,
+    fontSize: 17,
+  },
+  adminSub: {
+    ...Typography.small,
+    color: Colors.textLight,
+    opacity: 0.85,
+    marginTop: 2,
   },
 });

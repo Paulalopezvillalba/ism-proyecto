@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -37,6 +38,7 @@ type ProfileNavigation = CompositeNavigationProp<
 
 export default function AdminProfileScreen() {
   const navigation = useNavigation<ProfileNavigation>();
+  const insets = useSafeAreaInsets();
   const { adminData, firebaseUser } = useAuth();
   const [profileData, setProfileData] = useState<AdminProfile | null>(
     adminData ?? null
@@ -178,7 +180,13 @@ export default function AdminProfileScreen() {
   };
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[
+        styles.container,
+        { paddingTop: insets.top + Spacing.md, paddingBottom: insets.bottom + Spacing.xxl },
+      ]}
+    >
       <Text style={styles.title}>Perfil de administrador</Text>
 
       {/* CABECERA CON AVATAR */}
@@ -374,8 +382,6 @@ const styles = StyleSheet.create({
   },
   container: {
     padding: Spacing.lg,
-    paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.xxl,
   },
   title: {
     ...Typography.heading,

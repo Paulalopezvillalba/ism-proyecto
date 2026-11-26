@@ -4,20 +4,15 @@ import {
   Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { CompositeScreenProps, useFocusEffect } from "@react-navigation/native";
-import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
+import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
-import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import { getAllUsers } from "../../services/usersService";
 import type { User } from "../../types/user";
 import { DEGREE_LABELS } from "../../utils/labels";
 import { Colors, Typography, Spacing } from "../../theme";
 
-type Props = CompositeScreenProps<
-  BottomTabScreenProps<MainTabParamList, "Users">,
-  NativeStackScreenProps<MainStackParamList>
->;
+type Props = NativeStackScreenProps<MainStackParamList, "Users">;
 
 export default function UsersScreen({ navigation }: Props) {
   const [users, setUsers] = useState<User[]>([]);
