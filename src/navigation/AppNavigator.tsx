@@ -9,6 +9,7 @@ import ForgotPasswordScreen from "../screens/auth/ForgotPasswordScreen";
 import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
 import ItemFormScreen from "../screens/admin/ItemFormScreen";
 import UserDetailScreen from "../screens/admin/UserDetailScreen";
+import LoanScreen from "../screens/user/LoanScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
 import { useAuth } from "../context/AuthContext";
@@ -25,6 +26,7 @@ export type MainStackParamList = {
   ItemDetail: { itemId: string };
   ItemForm: { itemId?: string } | undefined;
   UserDetail: { userId: string };
+  Loan: { itemId: string };
 };
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
@@ -65,6 +67,13 @@ function MainNavigator() {
         component={ItemDetailScreen}
         options={{ title: "Artículo" }}
       />
+      {role === "user" && (
+        <MainStack.Screen
+          name="Loan"
+          component={LoanScreen}
+          options={{ title: "Realizar préstamo", presentation: "modal" }}
+        />
+      )}
       {role === "admin" && (
         <>
           <MainStack.Screen

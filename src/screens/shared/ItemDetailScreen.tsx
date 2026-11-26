@@ -5,6 +5,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import QRCode from "react-native-qrcode-svg";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { useAuth } from "../../context/AuthContext";
@@ -29,7 +30,8 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export default function ItemDetailScreen({ navigation, route }: Props) {
   const { itemId } = route.params;
-  const { role } = useAuth();
+  const { role, userData } = useAuth();
+  const insets = useSafeAreaInsets();
   const [item, setItem] = useState<Item | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -93,83 +95,111 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
   }
 
   const available = item.state === "AVAILABLE";
+  const degreeAllowed =
+    !item.exclusive ||
+    (!!userData && (item.exclusive_degrees ?? []).includes(userData.degree));
+  const canRequest = available && degreeAllowed;
+  const blockedReason = !available
+    ? "Este artículo está prestado actualmente."
+    : !degreeAllowed
+    ? "Este artículo es de acceso exclusivo para otras carreras."
+    : null;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <ItemImage
-        uri={item.photo}
-        type={item.type}
-        style={styles.hero}
-        iconSize={64}
-      />
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <ItemImage
+          uri={item.photo}
+          type={item.type}
+          style={styles.hero}
+          iconSize={64}
+        />
 
-      <View style={styles.titleRow}>
-        <Text style={styles.title}>{item.name}</Text>
-        <View
-          style={[
-            styles.badge,
-            { backgroundColor: available ? Colors.success : Colors.warning },
-          ]}
-        >
-          <Text style={styles.badgeText}>{STATE_LABELS[item.state]}</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>{item.name}</Text>
+          <View
+            style={[
+              styles.badge,
+              { backgroundColor: available ? Colors.success : Colors.warning },
+            ]}
+          >
+            <Text style={styles.badgeText}>{STATE_LABELS[item.state]}</Text>
+          </View>
         </View>
-      </View>
 
-      <Text style={styles.description}>{item.description || "Sin descripción."}</Text>
+        <Text style={styles.description}>{item.description || "Sin descripción."}</Text>
 
-      <Row label="Tipo" value={TYPE_LABELS[item.type]} />
-      <Row label="Departamento" value={DEPARTMENT_LABELS[item.department]} />
-      <Row label="Plazo máximo de préstamo" value={`${item.num_days_limit} días`} />
-      <Row
-        label="Acceso"
-        value={
-          item.exclusive
-            ? `Exclusivo: ${item.exclusive_degrees.map((d) => DEGREE_LABELS[d]).join(", ")}`
-            : "Todas las carreras"
-        }
-      />
+        <Row label="Tipo" value={TYPE_LABELS[item.type]} />
+        <Row label="Departamento" value={DEPARTMENT_LABELS[item.department]} />
+        <Row label="Plazo máximo de préstamo" value={`${item.num_days_limit} días`} />
+        <Row
+          label="Acceso"
+          value={
+            item.exclusive
+              ? `Exclusivo: ${item.exclusive_degrees.map((d) => DEGREE_LABELS[d]).join(", ")}`
+              : "Todas las carreras"
+          }
+        />
 
-      {role === "admin" && (
-        <>
-          {/* QR con el tag del artículo */}
-          <View style={styles.qrCard}>
-            <Text style={styles.qrTitle}>Código QR del artículo</Text>
-            {item.tag ? (
-              <>
-                <View style={styles.qrBox}>
-                  <QRCode
-                    value={item.tag}
-                    size={200}
-                    color="#000000"
-                    backgroundColor="#FFFFFF"
-                    quietZone={10}
-                  />
-                </View>
-                <Text style={styles.qrTag}>{item.tag}</Text>
-              </>
-            ) : (
-              <Text style={styles.value}>Este artículo no tiene etiqueta.</Text>
-            )}
-          </View>
+        {role === "admin" && (
+          <>
+            {/* QR con el tag del artículo */}
+            <View style={styles.qrCard}>
+              <Text style={styles.qrTitle}>Código QR del artículo</Text>
+              {item.tag ? (
+                <>
+                  <View style={styles.qrBox}>
+                    <QRCode
+                      value={item.tag}
+                      size={200}
+                      color="#000000"
+                      backgroundColor="#FFFFFF"
+                      quietZone={10}
+                    />
+                  </View>
+                  <Text style={styles.qrTag}>{item.tag}</Text>
+                </>
+              ) : (
+                <Text style={styles.value}>Este artículo no tiene etiqueta.</Text>
+              )}
+            </View>
 
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.primaryButton}
-              onPress={() => navigation.navigate("ItemForm", { itemId: item.id })}
-            >
-              <Text style={styles.primaryText}>Editar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.dangerButton} onPress={handleDelete}>
-              <Text style={styles.dangerText}>Eliminar</Text>
-            </TouchableOpacity>
-          </View>
-        </>
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={() => navigation.navigate("ItemForm", { itemId: item.id })}
+              >
+                <Text style={styles.primaryText}>Editar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.dangerButton} onPress={handleDelete}>
+                <Text style={styles.dangerText}>Eliminar</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
+      </ScrollView>
+
+      {/* Botón fijo abajo, solo para usuarios */}
+      {role === "user" && (
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
+          {blockedReason && <Text style={styles.footerHint}>{blockedReason}</Text>}
+          <TouchableOpacity
+            style={[styles.loanButton, !canRequest && styles.loanButtonDisabled]}
+            onPress={() => navigation.navigate("Loan", { itemId: item.id })}
+            disabled={!canRequest}
+          >
+            <Text style={[styles.loanText, !canRequest && styles.loanTextDisabled]}>
+              Realizar préstamo
+            </Text>
+          </TouchableOpacity>
+        </View>
       )}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: Colors.backgroundLight },
   container: { padding: Spacing.lg, backgroundColor: Colors.backgroundLight, flexGrow: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.backgroundLight, padding: Spacing.lg },
   hero: { width: "100%", height: 220, borderRadius: Spacing.radiusMedium, marginBottom: Spacing.md },
@@ -198,4 +228,16 @@ const styles = StyleSheet.create({
   primaryText: { ...Typography.button, color: Colors.textLight },
   dangerButton: { padding: Spacing.md, borderRadius: Spacing.radiusMedium, alignItems: "center", marginTop: Spacing.sm, borderWidth: 1, borderColor: Colors.error },
   dangerText: { ...Typography.button, color: Colors.error },
+  footer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  footerHint: { ...Typography.small, color: Colors.textSecondary, textAlign: "center", marginBottom: Spacing.sm },
+  loanButton: { backgroundColor: Colors.primary, padding: Spacing.md, borderRadius: Spacing.radiusMedium, alignItems: "center" },
+  loanButtonDisabled: { backgroundColor: Colors.border },
+  loanText: { ...Typography.button, color: Colors.textLight },
+  loanTextDisabled: { color: Colors.textSecondary },
 });
