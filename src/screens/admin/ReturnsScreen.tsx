@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,10 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
+import {
+  useFocusEffect,
+  useNavigation,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
@@ -92,13 +95,11 @@ export default function ReturnsScreen() {
     [firebaseUser?.uid]
   );
 
-  useEffect(() => {
-    const initialLoad = async () => {
-      await load();
-    };
-
-    void initialLoad();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
 
   const performCreate = async (entry: LoanReturnDetails) => {
     const adminId = firebaseUser?.uid;
