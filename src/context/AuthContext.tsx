@@ -1,7 +1,14 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
-import { doc, getDoc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../../firebase";
+import { auth } from "../../firebase";
+import { findAccount } from "../services/accountService";
+import type { Account } from "../services/accountService";
 import type { User } from "../types/user";
 import type { Admin } from "../types/admin";
 
@@ -13,6 +20,7 @@ interface AuthContextType {
   userData: User | null;
   adminData: Admin | null;
   loading: boolean;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -21,6 +29,7 @@ const AuthContext = createContext<AuthContextType>({
   userData: null,
   adminData: null,
   loading: true,
+  refreshProfile: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -30,88 +39,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminData, setAdminData] = useState<Admin | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const applyAccount = useCallback((account: Account | null, uid: string) => {
+    if (account?.collection === "admins") {
+      setAdminData({
+        ...account.data,
+        departments: account.data.departments ?? [],
+      });
+      setUserData(null);
+      setRole("admin");
+    } else if (account?.collection === "users") {
+      setUserData(account.data);
+      setAdminData(null);
+      setRole("user");
+    } else {
+      console.warn("Usuario autenticado sin perfil en users ni admins:", uid);
+    }
+  }, []);
+
   useEffect(() => {
-    let unsubProfile: (() => void) | undefined;
-
-    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      // Limpiar el listener anterior si cambia la sesión
-      if (unsubProfile) {
-        unsubProfile();
-        unsubProfile = undefined;
-      }
-
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       setRole(null);
       setUserData(null);
       setAdminData(null);
 
-      if (!fbUser || !fbUser.emailVerified) {
-        setLoading(false);
-        return;
-      }
-
-      try {
-        // 1. ¿Es administrador? Solo el primer getDoc es one-shot
-        const adminSnap = await getDoc(doc(db, "admins", fbUser.uid));
-
-        if (adminSnap.exists()) {
-          // 2a. Listener en tiempo real para admin
-          unsubProfile = onSnapshot(
-            doc(db, "admins", fbUser.uid),
-            (snap) => {
-              if (snap.exists()) {
-                const data = snap.data() as Partial<Admin>;
-                setAdminData({
-                  id: snap.id,
-                  name: data.name ?? "",
-                  lastname: data.lastname ?? "",
-                  email: data.email ?? fbUser.email ?? "",
-                  departments: data.departments ?? [],
-                });
-                setRole("admin");
-              }
-              setLoading(false);
-            },
-            (err) => {
-              console.warn("Error en snapshot de admin:", err);
-              setLoading(false);
-            }
-          );
-        } else {
-          // 2b. Listener en tiempo real para usuario
-          unsubProfile = onSnapshot(
-            doc(db, "users", fbUser.uid),
-            (snap) => {
-              if (snap.exists()) {
-                setUserData({
-                  ...(snap.data() as Omit<User, "id">),
-                  id: snap.id,
-                });
-                setRole("user");
-              }
-              setLoading(false);
-            },
-            (err) => {
-              console.warn("Error en snapshot de usuario:", err);
-              setLoading(false);
-            }
-          );
+      if (fbUser && fbUser.emailVerified) {
+        try {
+          applyAccount(await findAccount(fbUser), fbUser.uid);
+        } catch (e) {
+          console.warn("Error cargando perfil:", e);
         }
-      } catch (e) {
-        console.warn("Error cargando perfil:", e);
-        setLoading(false);
       }
+
+      setLoading(false);
     });
 
-    return () => {
-      unsubAuth();
-      if (unsubProfile) unsubProfile();
-    };
-  }, []);
+    return unsubscribe;
+  }, [applyAccount]);
+
+  const refreshProfile = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current || !current.emailVerified) return;
+
+    try {
+      applyAccount(await findAccount(current), current.uid);
+    } catch (e) {
+      console.warn("Error actualizando el perfil:", e);
+    }
+  }, [applyAccount]);
 
   return (
     <AuthContext.Provider
-      value={{ firebaseUser, role, userData, adminData, loading }}
+      value={{ firebaseUser, role, userData, adminData, loading, refreshProfile }}
     >
       {children}
     </AuthContext.Provider>

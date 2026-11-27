@@ -7,19 +7,19 @@ import {
   ScrollView,
   Alert,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { CompositeNavigationProp } from "@react-navigation/native";
-import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { signOut, updatePassword } from "firebase/auth";
+import { signOut } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../../../firebase";
 import { useAuth } from "../../context/AuthContext";
-import type { MainStackParamList } from "../../navigation/AppNavigator";
-import type { MainTabParamList } from "../../navigation/MainTabNavigator";
+import {
+  changeUserPassword,
+  MIN_PASSWORD_LENGTH,
+} from "../../services/profileService";
 import { Colors, Typography, Spacing } from "../../theme";
 import { DEPARTMENT_LABELS } from "../../utils/labels";
 import type { ItemDepartment } from "../../types/item";
@@ -31,15 +31,9 @@ interface AdminProfile {
   departments?: ItemDepartment[];
 }
 
-type ProfileNavigation = CompositeNavigationProp<
-  BottomTabNavigationProp<MainTabParamList, "Profile">,
-  NativeStackNavigationProp<MainStackParamList>
->;
-
 export default function AdminProfileScreen() {
-  const navigation = useNavigation<ProfileNavigation>();
   const insets = useSafeAreaInsets();
-  const { adminData, firebaseUser } = useAuth();
+  const { adminData, firebaseUser, refreshProfile } = useAuth();
   const [profileData, setProfileData] = useState<AdminProfile | null>(
     adminData ?? null
   );
@@ -48,15 +42,15 @@ export default function AdminProfileScreen() {
 
   const [name, setName] = useState(profileData?.name ?? "");
   const [lastname, setLastname] = useState(profileData?.lastname ?? "");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   useEffect(() => {
     if (adminData) {
-      const data = adminData;
-      setProfileData(data);
-      setName(data.name ?? "");
-      setLastname(data.lastname ?? "");
+      setProfileData(adminData);
+      setName(adminData.name ?? "");
+      setLastname(adminData.lastname ?? "");
       return;
     }
 
@@ -75,12 +69,13 @@ export default function AdminProfileScreen() {
       }
     };
 
-    fetchAdminFromFirestore();
+    void fetchAdminFromFirestore();
   }, [adminData, firebaseUser]);
 
   const startEditing = () => {
     setName(profileData?.name ?? "");
     setLastname(profileData?.lastname ?? "");
+    setCurrentPassword("");
     setNewPassword("");
     setConfirmPassword("");
     setIsEditing(true);
@@ -98,17 +93,34 @@ export default function AdminProfileScreen() {
     }
 
     const wantsPasswordChange =
-      newPassword.length > 0 || confirmPassword.length > 0;
+      currentPassword.length > 0 ||
+      newPassword.length > 0 ||
+      confirmPassword.length > 0;
+
     if (wantsPasswordChange) {
-      if (newPassword.length < 6) {
+      if (!currentPassword) {
+        Alert.alert(
+          "Falta la contraseña actual",
+          "Introduce tu contraseña actual para poder cambiarla."
+        );
+        return;
+      }
+      if (newPassword.length < MIN_PASSWORD_LENGTH) {
         Alert.alert(
           "Contraseña demasiado corta",
-          "La nueva contraseña debe tener al menos 6 caracteres."
+          `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`
         );
         return;
       }
       if (newPassword !== confirmPassword) {
         Alert.alert("Error", "Las contraseñas no coinciden.");
+        return;
+      }
+      if (newPassword === currentPassword) {
+        Alert.alert(
+          "Sin cambios",
+          "La nueva contraseña debe ser distinta de la actual."
+        );
         return;
       }
     }
@@ -121,25 +133,37 @@ export default function AdminProfileScreen() {
     setIsSaving(true);
     try {
       await updateDoc(doc(db, "admins", firebaseUser.uid), updatedFields);
-
-      if (wantsPasswordChange) {
-        await updatePassword(firebaseUser, newPassword);
-      }
-
       setProfileData((prev) => ({
         ...(prev ?? { name: "", lastname: "" }),
         ...updatedFields,
       }));
+      await refreshProfile();
+
+      if (wantsPasswordChange) {
+        await changeUserPassword(currentPassword, newPassword);
+      }
+
+      setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setIsEditing(false);
       Alert.alert("Perfil actualizado", "Se han guardado tus cambios correctamente.");
     } catch (error: any) {
       console.warn("Error actualizando perfil de administrador:", error);
-      if (error?.code === "auth/requires-recent-login") {
+      if (
+        error?.code === "auth/invalid-credential" ||
+        error?.code === "auth/wrong-password"
+      ) {
         Alert.alert(
-          "Sesión expirada para cambio de clave",
-          "Nombre y apellidos guardados, pero para cambiar la contraseña debes cerrar sesión y volver a entrar."
+          "Contraseña actual incorrecta",
+          "Nombre y apellidos guardados, pero la contraseña actual no es correcta."
+        );
+      } else if (error?.code === "auth/weak-password") {
+        Alert.alert("Contraseña débil", "Elige una contraseña más segura.");
+      } else if (error?.code === "permission-denied") {
+        Alert.alert(
+          "Sin permiso",
+          "No tienes permiso para modificar estos datos en la base de datos."
         );
       } else {
         Alert.alert(
@@ -180,202 +204,181 @@ export default function AdminProfileScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.container,
-        { paddingTop: insets.top + Spacing.md, paddingBottom: insets.bottom + Spacing.xxl },
-      ]}
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <Text style={styles.title}>Perfil de administrador</Text>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[
+          styles.container,
+          { paddingTop: insets.top + Spacing.md, paddingBottom: insets.bottom + Spacing.xxl },
+        ]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.title}>Perfil de administrador</Text>
 
-      {/* CABECERA CON AVATAR */}
-      <View style={styles.headerCard}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials || "A"}</Text>
-        </View>
-
-        <Text style={styles.name}>
-          {profileData?.name ?? "—"} {profileData?.lastname ?? ""}
-        </Text>
-        <Text style={styles.email}>
-          {profileData?.email ?? firebaseUser?.email ?? "—"}
-        </Text>
-
-        <View style={styles.badgesRow}>
-          <View style={styles.roleBadge}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={14}
-              color={Colors.primary}
-            />
-            <Text style={styles.roleText}>Administrador</Text>
+        {/* CABECERA CON AVATAR */}
+        <View style={styles.headerCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials || "A"}</Text>
           </View>
+
+          <Text style={styles.name}>
+            {profileData?.name ?? "—"} {profileData?.lastname ?? ""}
+          </Text>
+          <Text style={styles.email}>
+            {profileData?.email ?? firebaseUser?.email ?? "—"}
+          </Text>
+
+          <View style={styles.badgesRow}>
+            <View style={styles.roleBadge}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={14}
+                color={Colors.primary}
+              />
+              <Text style={styles.roleText}>Administrador</Text>
+            </View>
+          </View>
+
+          {departmentList.length > 0 && (
+            <View style={styles.departmentsRow}>
+              {departmentList.map((d) => (
+                <View key={d.code} style={styles.departmentBadge}>
+                  <Text style={styles.departmentText}>{d.label}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
-        {departmentList.length > 0 && (
-          <View style={styles.departmentsRow}>
-            {departmentList.map((d) => (
-              <View key={d.code} style={styles.departmentBadge}>
-                <Text style={styles.departmentText}>{d.label}</Text>
-              </View>
-            ))}
+        {/* FORMULARIO DE EDICIÓN */}
+        {isEditing && (
+          <View style={styles.editCard}>
+            <Text style={styles.sectionTitle}>Editar información</Text>
+
+            <Text style={styles.inputLabel}>Nombre</Text>
+            <TextInput
+              style={styles.input}
+              value={name}
+              onChangeText={setName}
+              placeholder="Nombre"
+              autoCapitalize="words"
+            />
+
+            <Text style={styles.inputLabel}>Apellidos</Text>
+            <TextInput
+              style={styles.input}
+              value={lastname}
+              onChangeText={setLastname}
+              placeholder="Apellidos"
+              autoCapitalize="words"
+            />
+
+            <Text style={styles.inputLabel}>Correo electrónico (no editable)</Text>
+            <TextInput
+              style={[styles.input, styles.disabledInput]}
+              value={profileData?.email ?? firebaseUser?.email ?? ""}
+              editable={false}
+            />
+
+            <Text style={styles.inputLabel}>Departamentos (no editable)</Text>
+            <TextInput
+              style={[styles.input, styles.disabledInput]}
+              value={departmentsText || "Sin departamento asignado"}
+              editable={false}
+            />
+
+            <View style={styles.divider} />
+
+            <Text style={styles.sectionTitle}>Contraseña</Text>
+            <Text style={styles.passwordHint}>
+              Déjalo en blanco si no quieres cambiarla (mínimo 6 caracteres).
+            </Text>
+
+            <Text style={styles.inputLabel}>Contraseña actual</Text>
+            <TextInput
+              style={styles.input}
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              textContentType="none"
+            />
+
+            <Text style={styles.inputLabel}>Nueva contraseña</Text>
+            <TextInput
+              style={styles.input}
+              value={newPassword}
+              onChangeText={setNewPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              textContentType="none"
+            />
+
+            <Text style={styles.inputLabel}>Confirmar nueva contraseña</Text>
+            <TextInput
+              style={styles.input}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              textContentType="none"
+            />
+
+            <View style={styles.editActions}>
+              <TouchableOpacity
+                style={[styles.actionButton, styles.cancelButton]}
+                onPress={() => setIsEditing(false)}
+                disabled={isSaving}
+              >
+                <Text style={styles.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.actionButton,
+                  styles.saveButton,
+                  isSaving && styles.disabledButton,
+                ]}
+                onPress={handleSave}
+                disabled={isSaving}
+              >
+                <Text style={styles.saveText}>
+                  {isSaving ? "Guardando…" : "Guardar"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
-      </View>
 
-      {/* FORMULARIO DE EDICIÓN */}
-      {isEditing && (
-        <View style={styles.editCard}>
-          <Text style={styles.sectionTitle}>Editar información</Text>
+        {!isEditing && (
+          <TouchableOpacity style={styles.editButton} onPress={startEditing}>
+            <Ionicons name="create-outline" size={20} color={Colors.primary} />
+            <Text style={styles.editButtonText}>Editar perfil y contraseña</Text>
+          </TouchableOpacity>
+        )}
 
-          <Text style={styles.inputLabel}>Nombre</Text>
-          <TextInput
-            style={styles.input}
-            value={name}
-            onChangeText={setName}
-            placeholder="Nombre"
-            autoCapitalize="words"
-          />
-
-          <Text style={styles.inputLabel}>Apellidos</Text>
-          <TextInput
-            style={styles.input}
-            value={lastname}
-            onChangeText={setLastname}
-            placeholder="Apellidos"
-            autoCapitalize="words"
-          />
-
-          <Text style={styles.inputLabel}>Correo electrónico (no editable)</Text>
-          <TextInput
-            style={[styles.input, styles.disabledInput]}
-            value={profileData?.email ?? firebaseUser?.email ?? ""}
-            editable={false}
-          />
-
-          <Text style={styles.inputLabel}>Departamentos (no editable)</Text>
-          <TextInput
-            style={[styles.input, styles.disabledInput]}
-            value={departmentsText || "Sin departamento asignado"}
-            editable={false}
-          />
-
-          <View style={styles.divider} />
-
-          <Text style={styles.sectionTitle}>Contraseña</Text>
-
-          <Text style={styles.inputLabel}>Nueva contraseña</Text>
-          <TextInput
-            style={styles.input}
-            value={newPassword}
-            onChangeText={setNewPassword}
-            placeholder="Dejar en blanco para mantener la actual"
-            secureTextEntry
-            autoCapitalize="none"
-          />
-
-          <Text style={styles.inputLabel}>Confirmar nueva contraseña</Text>
-          <TextInput
-            style={styles.input}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Repite la nueva contraseña"
-            secureTextEntry
-            autoCapitalize="none"
-          />
-
-          <View style={styles.editActions}>
-            <TouchableOpacity
-              style={[styles.actionButton, styles.cancelButton]}
-              onPress={() => setIsEditing(false)}
-              disabled={isSaving}
-            >
-              <Text style={styles.cancelText}>Cancelar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.actionButton,
-                styles.saveButton,
-                isSaving && styles.disabledButton,
-              ]}
-              onPress={handleSave}
-              disabled={isSaving}
-            >
-              <Text style={styles.saveText}>
-                {isSaving ? "Guardando…" : "Guardar"}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
-      {!isEditing && (
-        <TouchableOpacity style={styles.editButton} onPress={startEditing}>
-          <Ionicons name="create-outline" size={20} color={Colors.primary} />
-          <Text style={styles.editButtonText}>Editar perfil y contraseña</Text>
+        {/* CERRAR SESIÓN */}
+        <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={20} color={Colors.error} />
+          <Text style={styles.logoutText}>Cerrar sesión</Text>
         </TouchableOpacity>
-      )}
-
-      {/* INVENTARIO */}
-      {!isEditing && (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Inventario</Text>
-          <Text style={styles.sectionText}>
-            Los artículos que crees se guardan en la base de datos y los
-            usuarios con acceso a su carrera los verán en el catálogo.
-          </Text>
-
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => navigation.navigate("ItemForm")}
-          >
-            <Ionicons
-              name="add-circle-outline"
-              size={20}
-              color={Colors.textLight}
-            />
-            <Text style={styles.primaryButtonText}>Añadir artículo</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate("Catalog")}
-          >
-            <Text style={styles.secondaryButtonText}>Ver inventario</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* USUARIOS */}
-      {!isEditing && (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Usuarios</Text>
-          <Text style={styles.sectionText}>
-            Consulta los usuarios registrados y gestiona sus penalizaciones. A
-            las 3 penalizaciones, la cuenta se bloquea automáticamente.
-          </Text>
-
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => navigation.navigate("Users")}
-          >
-            <Ionicons name="people-outline" size={20} color={Colors.textLight} />
-            <Text style={styles.primaryButtonText}>Gestionar usuarios</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* CERRAR SESIÓN */}
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-        <Ionicons name="log-out-outline" size={20} color={Colors.error} />
-        <Text style={styles.logoutText}>Cerrar sesión</Text>
-      </TouchableOpacity>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
   screen: {
     flex: 1,
     backgroundColor: Colors.backgroundLight,
@@ -481,11 +484,11 @@ const styles = StyleSheet.create({
     color: Colors.primaryDark,
     marginBottom: Spacing.sm,
   },
-  sectionText: {
-    ...Typography.body,
+  passwordHint: {
+    ...Typography.small,
     color: Colors.textSecondary,
-    fontSize: 14,
     marginBottom: Spacing.md,
+    marginTop: -Spacing.xs,
   },
   inputLabel: {
     ...Typography.small,
@@ -557,36 +560,6 @@ const styles = StyleSheet.create({
     ...Typography.button,
     color: Colors.primary,
     marginLeft: Spacing.sm,
-  },
-  sectionCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.radiusLarge,
-    padding: Spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: Spacing.md,
-  },
-  primaryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: Colors.primary,
-    padding: Spacing.md,
-    borderRadius: Spacing.radiusMedium,
-  },
-  primaryButtonText: {
-    ...Typography.button,
-    color: Colors.textLight,
-    marginLeft: Spacing.sm,
-  },
-  secondaryButton: {
-    alignItems: "center",
-    padding: Spacing.md,
-    marginTop: Spacing.xs,
-  },
-  secondaryButtonText: {
-    ...Typography.button,
-    color: Colors.primary,
   },
   logoutButton: {
     flexDirection: "row",
