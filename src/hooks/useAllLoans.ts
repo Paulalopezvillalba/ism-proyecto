@@ -116,7 +116,7 @@ export function useAllLoans() {
               ...loan,
               item: itemsCache.current.get(loan.id_item) ?? null,
               userName: usersCache.current.get(loan.id_user) ?? "Usuario",
-              returned: false,
+              returned: loan.actived === false
             }))
             .sort(
               (a, b) =>

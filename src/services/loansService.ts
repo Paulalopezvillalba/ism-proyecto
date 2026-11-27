@@ -81,6 +81,7 @@ export async function createLoan({ itemId, userId, endDate }: CreateLoanParams):
       id_user: userId,
       start_date: Timestamp.fromDate(now),
       limit_date: Timestamp.fromDate(endOfDay(chosen)), // vale hasta el final de ese día
+      actived: true,
     });
     tx.update(itemRef, { state: "LOANED" });
     tx.update(userRef, { loaned_items: arrayUnion(itemId) });

@@ -54,9 +54,7 @@ export function useUserLoans(userId: string | undefined) {
             .map((l) => ({
               ...l,
               item: itemsCache.current.get(l.id_item) ?? null,
-              // TODO (devoluciones de Paula): aquí será true cuando exista
-              // una devolución asociada a este préstamo (l.id) en "returns"
-              returned: false,
+              returned: l.actived === false,
             }))
             .sort((a, b) => b.start_date.toMillis() - a.start_date.toMillis())
         );

@@ -3,6 +3,7 @@ import {
   ActivityIndicator, Alert, ScrollView, StyleSheet,
   Text, TouchableOpacity, View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,7 +30,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 export default function ItemDetailScreen({ navigation, route }: Props) {
-  const { itemId } = route.params;
+  const { itemId, fromScan } = route.params;
   const { role, userData } = useAuth();
   const insets = useSafeAreaInsets();
   const [item, setItem] = useState<Item | null>(null);
@@ -105,6 +106,9 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
     ? "Este artículo es de acceso exclusivo para otras carreras."
     : null;
 
+  // El préstamo solo se puede pedir si el usuario llega desde la pantalla de escanear
+  const showLoanOption = role === "user" && !!fromScan;
+
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.container}>
@@ -140,6 +144,16 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
               : "Todas las carreras"
           }
         />
+
+        {/* AVISO: si el usuario viene del catálogo, le explicamos cómo pedirlo (borrable) */}
+        {role === "user" && !fromScan && canRequest && (
+          <View style={styles.scanHint}>
+            <Ionicons name="qr-code-outline" size={20} color={Colors.primary} />
+            <Text style={styles.scanHintText}>
+              Para pedir este artículo en préstamo, escanea su código QR desde la pestaña Escanear.
+            </Text>
+          </View>
+        )}
 
         {role === "admin" && (
           <>
@@ -179,8 +193,8 @@ export default function ItemDetailScreen({ navigation, route }: Props) {
         )}
       </ScrollView>
 
-      {/* Botón fijo abajo, solo para usuarios */}
-      {role === "user" && (
+      {/* Botón fijo abajo: solo usuarios que vienen de escanear */}
+      {showLoanOption && (
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
           {blockedReason && <Text style={styles.footerHint}>{blockedReason}</Text>}
           <TouchableOpacity
@@ -211,6 +225,17 @@ const styles = StyleSheet.create({
   row: { paddingVertical: Spacing.sm, borderBottomWidth: 1, borderBottomColor: Colors.border },
   label: { ...Typography.small, color: Colors.textSecondary },
   value: { ...Typography.body, color: Colors.text },
+  scanHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: Spacing.lg,
+    padding: Spacing.md,
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusMedium,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  scanHintText: { ...Typography.small, color: Colors.textSecondary, flex: 1, marginLeft: Spacing.sm },
   qrCard: {
     alignItems: "center",
     marginTop: Spacing.lg,

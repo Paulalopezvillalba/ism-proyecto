@@ -25,7 +25,7 @@ export type AuthStackParamList = {
 
 export type MainStackParamList = {
   Tabs: undefined;
-  ItemDetail: { itemId: string };
+  ItemDetail: { itemId: string; fromScan?: boolean };
   ItemForm: { itemId?: string } | undefined;
   UserDetail: { userId: string };
   Users: undefined;

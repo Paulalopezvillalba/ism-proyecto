@@ -57,7 +57,7 @@ export default function ScanScreen() {
         ]);
         return;
       }
-      navigation.navigate("ItemDetail", { itemId: item.id });
+      navigation.navigate("ItemDetail", { itemId: item.id, fromScan: true });
     } catch (e) {
       console.warn("Error buscando el artículo por tag:", e);
       Alert.alert("Error", "No se ha podido consultar el material. Revisa tu conexión.", [

@@ -8,6 +8,7 @@ export interface Loan {
   id_user: string;
   start_date: Timestamp;
   limit_date: Timestamp;
+  actived: boolean;
 }
 
 export interface LoanWithItem extends Loan {
