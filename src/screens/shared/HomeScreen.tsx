@@ -1,9 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,100 +9,62 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
+import type { CompositeScreenProps } from "@react-navigation/native";
+import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useAuth } from "../../context/AuthContext";
 import { Colors, Typography, Spacing } from "../../theme";
 import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
-import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
-import type { CompositeScreenProps } from "@react-navigation/native";
-import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type {
-  Notification,
-  NotificationPriority,
-} from "../../types/notification";
-import {
-  getAdminNotifications,
-  getUserNotifications,
-} from "../../services/notificationsService";
+import type { NotificationWithRead } from "../../types/notification";
+import { priorityColor } from "../../utils/notifications";
+import { useNotifications } from "../../hooks/useNotifications";
 import ActiveLoansPreview from "../../components/ActiveLoansPreview";
+import NotificationsModal from "../../components/NotificationsModal";
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<MainTabParamList, "Home">,
   NativeStackScreenProps<MainStackParamList>
 >;
 
-function priorityColor(priority: NotificationPriority): string {
-  if (priority === "URGENT") return Colors.error;
-  if (priority === "WARNING") return Colors.warning;
-  return Colors.primary;
-}
-
-function priorityIcon(
-  priority: NotificationPriority
-): keyof typeof Ionicons.glyphMap {
-  if (priority === "URGENT") return "alert-circle";
-  if (priority === "WARNING") return "warning";
-  return "information-circle";
-}
-
-function priorityLabel(priority: NotificationPriority): string {
-  if (priority === "URGENT") return "Prioridad alta";
-  if (priority === "WARNING") return "Atención";
-  return "Información";
-}
-
 export default function HomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { userData, adminData, role, firebaseUser } = useAuth();
 
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loadingNotif, setLoadingNotif] = useState(false);
-  const [notificationsVisible, setNotificationsVisible] = useState(false);
-
   const firstName = adminData?.name ?? userData?.name ?? "usuario";
   const isAdmin = role === "admin";
 
-  const loadNotifications = useCallback(async () => {
-    const userId = firebaseUser?.uid;
+  const {
+    notifications,
+    unreadCount,
+    topPriority,
+    loading: loadingNotif,
+    error: notifError,
+    reload,
+    markAsRead,
+    markAsUnread,
+    markAllAsRead,
+  } = useNotifications(firebaseUser?.uid, isAdmin, userData);
 
-    if (!userId) {
-      setNotifications([]);
-      return;
-    }
+  const [notificationsVisible, setNotificationsVisible] = useState(false);
 
-    const data = isAdmin
-      ? await getAdminNotifications(userId)
-      : await getUserNotifications(userId, userData);
+  // Al volver a Inicio se actualizan los avisos (como mucho cada 30 s)
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload])
+  );
 
-    setNotifications(data);
-  }, [firebaseUser?.uid, isAdmin, userData]);
-
-  useEffect(() => {
-    void loadNotifications().catch((error) => {
-      console.warn("Error cargando notificaciones:", error);
-    });
-  }, [loadNotifications]);
-
-  const openNotifications = async () => {
-    if (loadingNotif) return;
-
-    setLoadingNotif(true);
-
-    try {
-      await loadNotifications();
-      setNotificationsVisible(true);
-    } catch (error) {
-      console.warn("Error cargando notificaciones:", error);
-      Alert.alert(
-        "No se pudieron cargar",
-        "Inténtalo de nuevo dentro de unos segundos."
-      );
-    } finally {
-      setLoadingNotif(false);
-    }
+  const openNotifications = () => {
+    setNotificationsVisible(true);
+    void reload(true); // Muestra la lista actual al instante y refresca en segundo plano
   };
 
-  const handleNotificationPress = (notification: Notification) => {
+  const handleOpenNotification = (notification: NotificationWithRead) => {
+    markAsRead(notification.id);
+
+    if (!notification.target) return;
     setNotificationsVisible(false);
 
     if (notification.target === "Loans") {
@@ -121,11 +80,16 @@ export default function HomeScreen({ navigation }: Props) {
     }
   };
 
-  const importantCount = notifications.filter(
-    (notification) => notification.priority !== "INFO"
-  ).length;
+  const handleToggleRead = (notification: NotificationWithRead) => {
+    if (notification.read) {
+      markAsUnread(notification.id);
+    } else {
+      markAsRead(notification.id);
+    }
+  };
 
-  const shownCount = Math.min(importantCount, 9);
+  const badgeColor = topPriority ? priorityColor(topPriority) : Colors.primary;
+  const firstLoad = loadingNotif && notifications.length === 0;
 
   return (
     <>
@@ -150,25 +114,28 @@ export default function HomeScreen({ navigation }: Props) {
 
           <TouchableOpacity
             style={styles.bellButton}
-            onPress={() => void openNotifications()}
-            disabled={loadingNotif}
+            onPress={openNotifications}
             accessibilityRole="button"
-            accessibilityLabel="Abrir notificaciones"
+            accessibilityLabel={
+              unreadCount > 0
+                ? `Abrir notificaciones, ${unreadCount} sin leer`
+                : "Abrir notificaciones"
+            }
           >
-            {loadingNotif ? (
+            {firstLoad ? (
               <ActivityIndicator size="small" color={Colors.primaryDark} />
             ) : (
               <>
                 <Ionicons
-                  name="notifications-outline"
+                  name={unreadCount > 0 ? "notifications" : "notifications-outline"}
                   size={22}
                   color={Colors.primaryDark}
                 />
 
-                {importantCount > 0 && (
-                  <View style={styles.badge}>
+                {unreadCount > 0 && (
+                  <View style={[styles.badge, { backgroundColor: badgeColor }]}>
                     <Text style={styles.badgeText}>
-                      {importantCount > 9 ? "9+" : shownCount}
+                      {unreadCount > 9 ? "9+" : unreadCount}
                     </Text>
                   </View>
                 )}
@@ -260,122 +227,17 @@ export default function HomeScreen({ navigation }: Props) {
         )}
       </ScrollView>
 
-      <Modal
+      <NotificationsModal
         visible={notificationsVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNotificationsVisible(false)}
-      >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setNotificationsVisible(false)}
-        >
-          <Pressable
-            style={styles.notificationsPanel}
-            onPress={() => undefined}
-          >
-            <View style={styles.notificationsHeader}>
-              <View>
-                <Text style={styles.notificationsTitle}>Notificaciones</Text>
-                <Text style={styles.notificationsSubtitle}>
-                  {isAdmin
-                    ? "Avisos de préstamos y devoluciones"
-                    : "Avisos sobre tus préstamos y cuenta"}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => setNotificationsVisible(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Cerrar notificaciones"
-              >
-                <Ionicons name="close" size={22} color={Colors.primaryDark} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              style={styles.notificationsList}
-              contentContainerStyle={styles.notificationsListContent}
-              showsVerticalScrollIndicator={false}
-            >
-              {notifications.length === 0 ? (
-                <View style={styles.noNotifications}>
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={42}
-                    color={Colors.success}
-                  />
-                  <Text style={styles.noNotificationsTitle}>
-                    Todo está al día
-                  </Text>
-                  <Text style={styles.noNotificationsText}>
-                    No tienes acciones ni avisos pendientes.
-                  </Text>
-                </View>
-              ) : (
-                notifications.map((notification) => {
-                  const color = priorityColor(notification.priority);
-
-                  return (
-                    <TouchableOpacity
-                      key={notification.id}
-                      style={[
-                        styles.notificationCard,
-                        {
-                          borderLeftColor: color,
-                        },
-                      ]}
-                      onPress={() => handleNotificationPress(notification)}
-                      activeOpacity={notification.target ? 0.75 : 1}
-                    >
-                      <View
-                        style={[
-                          styles.notificationIcon,
-                          { backgroundColor: `${color}20` },
-                        ]}
-                      >
-                        <Ionicons
-                          name={priorityIcon(notification.priority)}
-                          size={22}
-                          color={color}
-                        />
-                      </View>
-
-                      <View style={styles.notificationContent}>
-                        <View style={styles.notificationTitleRow}>
-                          <Text style={styles.notificationTitle}>
-                            {notification.title}
-                          </Text>
-
-                          <Text
-                            style={[
-                              styles.notificationPriority,
-                              { color },
-                            ]}
-                          >
-                            {priorityLabel(notification.priority)}
-                          </Text>
-                        </View>
-
-                        <Text style={styles.notificationMessage}>
-                          {notification.message}
-                        </Text>
-
-                        {notification.target && (
-                          <Text style={styles.notificationAction}>
-                            Toca para verlo
-                          </Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        isAdmin={isAdmin}
+        notifications={notifications}
+        loading={loadingNotif}
+        error={notifError}
+        onClose={() => setNotificationsVisible(false)}
+        onOpen={handleOpenNotification}
+        onToggleRead={handleToggleRead}
+        onMarkAllRead={markAllAsRead}
+      />
     </>
   );
 }
@@ -432,8 +294,8 @@ const styles = StyleSheet.create({
     right: -5,
     minWidth: 18,
     height: 18,
+    paddingHorizontal: 3,
     borderRadius: 9,
-    backgroundColor: Colors.error,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 2,
@@ -502,31 +364,6 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
 
-  emptyCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.radiusLarge,
-    padding: Spacing.xl,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: Spacing.lg,
-  },
-
-  emptyTitle: {
-    ...Typography.subheading,
-    color: Colors.primaryDark,
-    marginTop: Spacing.md,
-    textAlign: "center",
-  },
-
-  emptySub: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    textAlign: "center",
-    marginTop: Spacing.xs,
-    fontSize: 14,
-  },
-
   adminCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -561,137 +398,5 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
     opacity: 0.85,
     marginTop: 2,
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(20, 48, 52, 0.45)",
-    justifyContent: "center",
-    padding: Spacing.lg,
-  },
-
-  notificationsPanel: {
-    maxHeight: "78%",
-    backgroundColor: Colors.backgroundLight,
-    borderRadius: Spacing.radiusLarge,
-    overflow: "hidden",
-  },
-
-  notificationsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Spacing.lg,
-    paddingBottom: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-
-  notificationsTitle: {
-    ...Typography.subheading,
-    color: Colors.primaryDark,
-  },
-
-  notificationsSubtitle: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-
-  closeButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: Colors.backgroundLight,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  notificationsList: {
-    flexGrow: 0,
-  },
-
-  notificationsListContent: {
-    padding: Spacing.md,
-    gap: Spacing.sm,
-  },
-
-  notificationCard: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: Colors.surface,
-    borderRadius: Spacing.radiusMedium,
-    borderLeftWidth: 5,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-
-  notificationIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: Spacing.sm,
-  },
-
-  notificationContent: {
-    flex: 1,
-  },
-
-  notificationTitleRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: Spacing.sm,
-  },
-
-  notificationTitle: {
-    ...Typography.subheading,
-    flex: 1,
-    color: Colors.primaryDark,
-    fontSize: 15,
-  },
-
-  notificationPriority: {
-    ...Typography.small,
-    fontSize: 11,
-    fontFamily: Typography.button.fontFamily,
-  },
-
-  notificationMessage: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-    lineHeight: 18,
-    marginTop: 4,
-  },
-
-  notificationAction: {
-    ...Typography.small,
-    color: Colors.primary,
-    fontFamily: Typography.button.fontFamily,
-    marginTop: Spacing.xs,
-  },
-
-  noNotifications: {
-    alignItems: "center",
-    paddingVertical: Spacing.xl,
-    paddingHorizontal: Spacing.lg,
-  },
-
-  noNotificationsTitle: {
-    ...Typography.subheading,
-    color: Colors.primaryDark,
-    marginTop: Spacing.sm,
-  },
-
-  noNotificationsText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    textAlign: "center",
-    marginTop: Spacing.xs,
-    fontSize: 14,
   },
 });
