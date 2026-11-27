@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../../firebase";
 import {
   getAdminNotifications,
   getUserNotifications,
@@ -32,6 +34,8 @@ export function useNotifications(
     seq.current += 1;
     lastLoad.current = 0;
     readRef.current = new Set();
+    // Reset the previous account's notifications before loading another one.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setItems([]);
     setReadIds(new Set());
     setError(false);
@@ -76,6 +80,30 @@ export function useNotifications(
     },
     [userId, isAdmin, user]
   );
+
+  // La foto completada convierte el borrador en una devolución pendiente.
+  // Escuchar la colección permite avisar al administrador sin esperar a que abra Inicio.
+  useEffect(() => {
+    if (!isAdmin || !userId) return;
+    let firstSnapshot = true;
+    const unsubscribe = onSnapshot(
+      query(collection(db, "returns"), where("confirmed", "==", false)),
+      (snapshot) => {
+        if (firstSnapshot) {
+          firstSnapshot = false;
+          return;
+        }
+        const hasCompletedReturn = snapshot.docChanges().some((change) =>
+          change.type === "modified"
+            ? change.doc.data().status !== "AWAITING_PHOTO"
+            : change.type === "added" && change.doc.data().status !== "AWAITING_PHOTO"
+        );
+        if (hasCompletedReturn) void reload(true);
+      },
+      (error) => console.warn("Error escuchando devoluciones para notificaciones:", error)
+    );
+    return unsubscribe;
+  }, [isAdmin, userId, reload]);
 
   const persist = useCallback(
     (next: Set<string>) => {

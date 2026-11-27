@@ -75,6 +75,12 @@ export default function LoansScreen() {
             <LoanCard
               loan={loan}
               onPress={() => navigation.navigate("ItemDetail", { itemId: loan.id_item })}
+              onReturn={mode === "ACTIVE"
+                ? () => navigation.navigate("ReturnFlow", { loanId: loan.id })
+                : loan.return_status === "AWAITING_PHOTO" && loan.return_id
+                  ? () => navigation.navigate("ReturnFlow", { loanId: loan.id, returnId: loan.return_id, itemId: loan.id_item })
+                  : undefined}
+              returnButtonLabel={mode === "ACTIVE" ? "Devolver artículo" : "Completar foto de devolución"}
             />
           )}
           ListEmptyComponent={

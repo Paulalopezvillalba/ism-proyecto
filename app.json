@@ -39,6 +39,13 @@
           "cameraPermission": "TRADY necesita acceso a la cámara para escanear los códigos QR de los materiales y fotografiar su estado en las devoluciones."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TRADY necesita acceso a tus fotos para adjuntar la imagen del artículo devuelto.",
+          "microphonePermission": false
+        }
+      ],
       "expo-font"
     ],
     "extra": {

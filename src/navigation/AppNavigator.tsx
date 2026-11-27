@@ -11,6 +11,7 @@ import ItemFormScreen from "../screens/admin/ItemFormScreen";
 import UserDetailScreen from "../screens/admin/UserDetailScreen";
 import UsersScreen from "../screens/admin/UsersScreen";
 import LoanScreen from "../screens/user/LoanScreen";
+import ReturnFlowScreen from "../screens/user/ReturnFlowScreen";
 import CreateIncidenceScreen from "../screens/admin/CreateIncidenceScreen";
 import MainTabNavigator from "./MainTabNavigator";
 
@@ -30,6 +31,7 @@ export type MainStackParamList = {
   UserDetail: { userId: string };
   Users: undefined;
   Loan: { itemId: string };
+  ReturnFlow: { loanId?: string; returnId?: string; itemId?: string };
   CreateIncidence: { returnId: string };
 };
 
@@ -72,11 +74,10 @@ function MainNavigator() {
         options={{ title: "Artículo" }}
       />
       {role === "user" && (
-        <MainStack.Screen
-          name="Loan"
-          component={LoanScreen}
-          options={{ title: "Realizar préstamo", presentation: "modal" }}
-        />
+        <>
+          <MainStack.Screen name="Loan" component={LoanScreen} options={{ title: "Realizar préstamo", presentation: "modal" }} />
+          <MainStack.Screen name="ReturnFlow" component={ReturnFlowScreen} options={{ title: "Devolver artículo", presentation: "modal" }} />
+        </>
       )}
       {role === "admin" && (
         <>

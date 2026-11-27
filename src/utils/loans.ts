@@ -2,7 +2,7 @@ import type { LoanWithItem } from "../types/loan";
 import { GRACE_DAYS } from "../services/loansService";
 import { startOfDay } from "./dates";
 
-export type LoanStatus = "ACTIVE" | "DUE_TODAY" | "LATE" | "OVERDUE" | "RETURNED";
+export type LoanStatus = "ACTIVE" | "DUE_TODAY" | "LATE" | "OVERDUE" | "RETURNED" | "RETURN_AWAITING_PHOTO" | "RETURN_PENDING_CONFIRMATION";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -24,6 +24,12 @@ export function getLoanStatus(
   now: Date = new Date()
 ): { status: LoanStatus; detail: string } {
   if (loan.returned) {
+    if (loan.return_status === "AWAITING_PHOTO") {
+      return { status: "RETURN_AWAITING_PHOTO", detail: "Añade la foto para completar la devolución" };
+    }
+    if (loan.return_status === "PENDING_CONFIRMATION") {
+      return { status: "RETURN_PENDING_CONFIRMATION", detail: "Pendiente de confirmación del administrador" };
+    }
     return { status: "RETURNED", detail: "Devuelto" };
   }
 

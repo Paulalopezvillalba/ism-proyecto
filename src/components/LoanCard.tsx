@@ -14,26 +14,26 @@ const STATUS_CHIP: Record<LoanStatus, { text: string; color: string }> = {
   LATE: { text: "Fuera de plazo", color: Colors.warning },
   OVERDUE: { text: "Margen agotado", color: Colors.error },
   RETURNED: { text: "Devuelto", color: Colors.success },
+  RETURN_AWAITING_PHOTO: { text: "Foto pendiente", color: Colors.warning },
+  RETURN_PENDING_CONFIRMATION: { text: "Por confirmar", color: Colors.warning },
 };
 
 type Props = {
   loan: LoanWithItem;
   userName?: string; // solo en la vista de admin
   onPress?: () => void;
+  onReturn?: () => void;
+  returnButtonLabel?: string;
 };
 
-export default function LoanCard({ loan, userName, onPress }: Props) {
+export default function LoanCard({ loan, userName, onPress, onReturn, returnButtonLabel = "Devolver artículo" }: Props) {
   const { status, detail } = getLoanStatus(loan);
   const chip = STATUS_CHIP[status];
   const item = loan.item;
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={onPress}
-      disabled={!onPress || !item}
-      activeOpacity={0.8}
-    >
+    <View style={styles.card}>
+      <TouchableOpacity onPress={onPress} disabled={!onPress || !item} activeOpacity={0.8} style={styles.row}>
       {item ? (
         <ItemImage uri={item.photo} type={item.type} style={styles.thumb} iconSize={28} />
       ) : (
@@ -65,13 +65,14 @@ export default function LoanCard({ loan, userName, onPress }: Props) {
         <Text style={styles.line}>Fecha límite: {formatDate(loan.limit_date.toDate())}</Text>
         <Text style={[styles.detail, { color: chip.color }]}>{detail}</Text>
       </View>
-    </TouchableOpacity>
+      </TouchableOpacity>
+      {onReturn && <TouchableOpacity style={styles.returnButton} onPress={onReturn} accessibilityRole="button"><Text style={styles.returnText}>{returnButtonLabel}</Text></TouchableOpacity>}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: "row",
     padding: Spacing.md,
     backgroundColor: Colors.surface,
     borderRadius: Spacing.radiusMedium,
@@ -79,6 +80,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: Spacing.sm,
   },
+  row: { flexDirection: "row" },
+  returnButton: { marginTop: Spacing.sm, minHeight: 42, borderRadius: Spacing.radiusSmall, borderWidth: 1, borderColor: Colors.primary, alignItems: "center", justifyContent: "center" },
+  returnText: { ...Typography.button, color: Colors.primary },
   thumb: { width: 72, height: 72, borderRadius: Spacing.radiusMedium },
   thumbEmpty: {
     backgroundColor: Colors.backgroundLight,

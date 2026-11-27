@@ -9,11 +9,12 @@ export interface Loan {
   start_date: Timestamp;
   limit_date: Timestamp;
   actived: boolean;
+  return_id?: string;
+  return_status?: "AWAITING_PHOTO" | "PENDING_CONFIRMATION" | "CONFIRMED";
 }
 
 export interface LoanWithItem extends Loan {
   item: Item | null;
-  // Un préstamo está activo hasta que existe su devolución (colección "returns").
-  // De momento esa parte no está conectada, así que siempre es false.
+  // Indica si el usuario ya ha solicitado la devolución del préstamo.
   returned: boolean;
 }

@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDoc, writeBatch,
+  arrayRemove, collection, doc, getDoc, writeBatch,
 } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { Admin } from "../types/admin";
@@ -60,6 +60,9 @@ export async function createIncidence(
   if (returnRecord.confirmed) {
     throw new Error("La devolución ya fue confirmada.");
   }
+  if (returnRecord.status === "AWAITING_PHOTO") {
+    throw new Error("Adjunta la foto del estado del artículo antes de registrar la incidencia.");
+  }
 
   // 3. Cargar préstamo asociado
   const loanSnap = await getDoc(doc(db, "loans", returnRecord.id_loan));
@@ -118,7 +121,14 @@ export async function createIncidence(
     id_return: returnId,
   });
 
-  batch.update(doc(db, "returns", returnId), { confirmed: true });
+  batch.update(doc(db, "returns", returnId), {
+    confirmed: true,
+    status: "CONFIRMED",
+    id_admin: adminId,
+    confirmed_at: new Date().toISOString(),
+  });
+  batch.update(doc(db, "loans", loan.id), { actived: false, return_status: "CONFIRMED" });
+  batch.update(doc(db, "users", loan.id_user), { loaned_items: arrayRemove(loan.id_item) });
   batch.update(doc(db, "items", item.id), { state: "AVAILABLE" });
 
   if (applyPunishment && user) {
