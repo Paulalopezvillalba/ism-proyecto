@@ -49,7 +49,7 @@ export default function HomeScreen({ navigation }: Props) {
 
   const [notificationsVisible, setNotificationsVisible] = useState(false);
 
-  // Al volver a Inicio se actualizan los avisos (como mucho cada 30 s)
+  // Al volver a Inicio se actualizan los avisos (como mucho cada 30 s).
   useFocusEffect(
     useCallback(() => {
       void reload();
@@ -58,7 +58,7 @@ export default function HomeScreen({ navigation }: Props) {
 
   const openNotifications = () => {
     setNotificationsVisible(true);
-    void reload(true); // Muestra la lista actual al instante y refresca en segundo plano
+    void reload(true);
   };
 
   const handleOpenNotification = (notification: NotificationWithRead) => {
@@ -88,7 +88,9 @@ export default function HomeScreen({ navigation }: Props) {
     }
   };
 
-  const badgeColor = topPriority ? priorityColor(topPriority) : Colors.primary;
+  const badgeColor = topPriority
+    ? priorityColor(topPriority)
+    : Colors.primary;
   const firstLoad = loadingNotif && notifications.length === 0;
 
   return (
@@ -127,7 +129,11 @@ export default function HomeScreen({ navigation }: Props) {
             ) : (
               <>
                 <Ionicons
-                  name={unreadCount > 0 ? "notifications" : "notifications-outline"}
+                  name={
+                    unreadCount > 0
+                      ? "notifications"
+                      : "notifications-outline"
+                  }
                   size={22}
                   color={Colors.primaryDark}
                 />
@@ -151,13 +157,20 @@ export default function HomeScreen({ navigation }: Props) {
             style={[styles.actionCard, { backgroundColor: Colors.primary }]}
             onPress={() => navigation.navigate("Scan")}
           >
-            <Ionicons name="qr-code-outline" size={32} color={Colors.textLight} />
+            <Ionicons
+              name="qr-code-outline"
+              size={32}
+              color={Colors.textLight}
+            />
             <Text style={styles.actionTitleLight}>Escanear QR</Text>
             <Text style={styles.actionSubLight}>Identifica un material</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionCard, { backgroundColor: Colors.primaryLight }]}
+            style={[
+              styles.actionCard,
+              { backgroundColor: Colors.primaryLight },
+            ]}
             onPress={() => navigation.navigate("Catalog")}
           >
             <Ionicons name="grid" size={32} color={Colors.textLight} />
@@ -223,6 +236,36 @@ export default function HomeScreen({ navigation }: Props) {
                 color={Colors.textLight}
               />
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.adminCard,
+                { backgroundColor: Colors.primaryLight },
+              ]}
+              onPress={() => navigation.navigate("ExportHistory")}
+              activeOpacity={0.85}
+            >
+              <View style={styles.adminIcon}>
+                <Ionicons
+                  name="document-text-outline"
+                  size={26}
+                  color={Colors.textLight}
+                />
+              </View>
+
+              <View style={styles.adminText}>
+                <Text style={styles.adminTitle}>Historial de actividad</Text>
+                <Text style={styles.adminSub}>
+                  Genera informes PDF de préstamos, devoluciones e incidencias
+                </Text>
+              </View>
+
+              <Ionicons
+                name="chevron-forward"
+                size={22}
+                color={Colors.textLight}
+              />
+            </TouchableOpacity>
           </>
         )}
       </ScrollView>
@@ -247,34 +290,28 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.backgroundLight,
   },
-
   container: {
     padding: Spacing.lg,
   },
-
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: Spacing.xl,
   },
-
   headerText: {
     flex: 1,
   },
-
   greeting: {
     ...Typography.heading,
     color: Colors.primaryDark,
     fontSize: 24,
   },
-
   subGreeting: {
     ...Typography.body,
     color: Colors.textSecondary,
     marginTop: 2,
   },
-
   bellButton: {
     padding: Spacing.sm,
     backgroundColor: Colors.surface,
@@ -287,7 +324,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginLeft: Spacing.md,
   },
-
   badge: {
     position: "absolute",
     top: -5,
@@ -301,14 +337,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.backgroundLight,
   },
-
   badgeText: {
     ...Typography.small,
     color: Colors.textLight,
     fontSize: 10,
     fontFamily: Typography.button.fontFamily,
   },
-
   sectionTitle: {
     ...Typography.subheading,
     color: Colors.primaryDark,
@@ -316,14 +350,12 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     marginTop: Spacing.sm,
   },
-
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",
     justifyContent: "space-between",
     marginBottom: Spacing.lg,
   },
-
   actionCard: {
     width: "48%",
     borderRadius: Spacing.radiusLarge,
@@ -332,38 +364,32 @@ const styles = StyleSheet.create({
     minHeight: 130,
     justifyContent: "space-between",
   },
-
   actionCardOutline: {
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
   },
-
   actionTitle: {
     ...Typography.subheading,
     color: Colors.primaryDark,
     fontSize: 15,
     marginTop: Spacing.sm,
   },
-
   actionTitleLight: {
     ...Typography.subheading,
     color: Colors.textLight,
     fontSize: 15,
     marginTop: Spacing.sm,
   },
-
   actionSub: {
     ...Typography.small,
     color: Colors.textSecondary,
   },
-
   actionSubLight: {
     ...Typography.small,
     color: Colors.textLight,
     opacity: 0.85,
   },
-
   adminCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -372,7 +398,6 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     marginBottom: Spacing.md,
   },
-
   adminIcon: {
     width: 48,
     height: 48,
@@ -382,17 +407,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: Spacing.md,
   },
-
   adminText: {
     flex: 1,
   },
-
   adminTitle: {
     ...Typography.subheading,
     color: Colors.textLight,
     fontSize: 17,
   },
-
   adminSub: {
     ...Typography.small,
     color: Colors.textLight,

@@ -1,3 +1,4 @@
+
 import React from "react";
 import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { NavigationContainer } from "@react-navigation/native";
@@ -10,6 +11,7 @@ import ItemDetailScreen from "../screens/shared/ItemDetailScreen";
 import ItemFormScreen from "../screens/admin/ItemFormScreen";
 import UserDetailScreen from "../screens/admin/UserDetailScreen";
 import UsersScreen from "../screens/admin/UsersScreen";
+import ExportHistoryScreen from "../screens/admin/ExportHistoryScreen";
 import LoanScreen from "../screens/user/LoanScreen";
 import ReturnFlowScreen from "../screens/user/ReturnFlowScreen";
 import CreateIncidenceScreen from "../screens/admin/CreateIncidenceScreen";
@@ -30,6 +32,7 @@ export type MainStackParamList = {
   ItemForm: { itemId?: string } | undefined;
   UserDetail: { userId: string };
   Users: undefined;
+  ExportHistory: undefined;
   Loan: { itemId: string };
   ReturnFlow: { loanId?: string; returnId?: string; itemId?: string };
   CreateIncidence: { returnId: string };
@@ -46,7 +49,10 @@ function AuthNavigator() {
     >
       <AuthStack.Screen name="Login" component={LoginScreen} />
       <AuthStack.Screen name="Register" component={RegisterScreen} />
-      <AuthStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <AuthStack.Screen
+        name="ForgotPassword"
+        component={ForgotPasswordScreen}
+      />
     </AuthStack.Navigator>
   );
 }
@@ -68,17 +74,35 @@ function MainNavigator() {
         component={MainTabNavigator}
         options={{ headerShown: false }}
       />
+
       <MainStack.Screen
         name="ItemDetail"
         component={ItemDetailScreen}
         options={{ title: "Artículo" }}
       />
+
       {role === "user" && (
         <>
-          <MainStack.Screen name="Loan" component={LoanScreen} options={{ title: "Realizar préstamo", presentation: "modal" }} />
-          <MainStack.Screen name="ReturnFlow" component={ReturnFlowScreen} options={{ title: "Devolver artículo", presentation: "modal" }} />
+          <MainStack.Screen
+            name="Loan"
+            component={LoanScreen}
+            options={{
+              title: "Realizar préstamo",
+              presentation: "modal",
+            }}
+          />
+
+          <MainStack.Screen
+            name="ReturnFlow"
+            component={ReturnFlowScreen}
+            options={{
+              title: "Devolver artículo",
+              presentation: "modal",
+            }}
+          />
         </>
       )}
+
       {role === "admin" && (
         <>
           <MainStack.Screen
@@ -86,16 +110,25 @@ function MainNavigator() {
             component={ItemFormScreen}
             options={{ title: "Artículo" }}
           />
+
           <MainStack.Screen
             name="UserDetail"
             component={UserDetailScreen}
             options={{ title: "Usuario" }}
           />
+
           <MainStack.Screen
             name="Users"
             component={UsersScreen}
             options={{ title: "Usuarios" }}
           />
+
+          <MainStack.Screen
+            name="ExportHistory"
+            component={ExportHistoryScreen}
+            options={{ title: "Historial de actividad" }}
+          />
+
           <MainStack.Screen
             name="CreateIncidence"
             component={CreateIncidenceScreen}
