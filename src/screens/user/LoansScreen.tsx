@@ -6,6 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
+import type { MainTabParamList } from "../../navigation/MainTabNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { useUserLoans } from "../../hooks/useUserLoans";
 import LoanCard from "../../components/LoanCard";
@@ -13,8 +14,9 @@ import { isLoanActive } from "../../utils/loans";
 import { Colors, Typography, Spacing } from "../../theme";
 
 type Mode = "ACTIVE" | "HISTORY";
+type Props = { route: { name: keyof Pick<MainTabParamList, "Loans" | "Returns"> } };
 
-export default function LoansScreen() {
+export default function LoansScreen({ route }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const insets = useSafeAreaInsets();
   const { userData } = useAuth();
@@ -34,7 +36,7 @@ export default function LoansScreen() {
   return (
     <View style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + Spacing.md }]}>
-        <Text style={styles.title}>Mis préstamos</Text>
+        <Text style={styles.title}>{route.name === "Returns" ? "Devoluciones" : "Mis préstamos"}</Text>
 
         <View style={styles.segment}>
           <TouchableOpacity

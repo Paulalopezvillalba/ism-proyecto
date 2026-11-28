@@ -8,6 +8,7 @@ import type { Item } from "../types/item";
 import type { Loan } from "../types/loan";
 import type { Return } from "../types/return";
 import type { User } from "../types/user";
+import { applyExpiredReturnPenalties } from "./returnsService";
 
 const BLOCK_THRESHOLD = 3;
 
@@ -78,12 +79,7 @@ export async function createIncidence(
   }
 
   // 4. Cargar artículo y usuario en paralelo
-  const [itemSnap, userSnap] = await Promise.all([
-    getDoc(doc(db, "items", loan.id_item)),
-    applyPunishment
-      ? getDoc(doc(db, "users", loan.id_user))
-      : Promise.resolve(null),
-  ]);
+  const itemSnap = await getDoc(doc(db, "items", loan.id_item));
 
   if (!itemSnap.exists()) {
     throw new Error("El artículo del préstamo ya no existe.");
@@ -99,8 +95,14 @@ export async function createIncidence(
     throw new Error("El artículo no pertenece a uno de tus departamentos.");
   }
 
-  // 6. Si hay que penalizar, leer el usuario
+  // Aplicar el retraso antes de confirmar, incluso si se registra una incidencia.
+  await applyExpiredReturnPenalties([returnRecord]);
+
+  // 6. Si hay que penalizar, leer el usuario actualizado.
   let user: User | null = null;
+  const userSnap = applyPunishment
+    ? await getDoc(doc(db, "users", loan.id_user))
+    : null;
   if (applyPunishment && userSnap?.exists()) {
     user = {
       ...(userSnap.data() as Omit<User, "id">),

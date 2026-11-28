@@ -8,9 +8,12 @@ export interface Loan {
   id_user: string;
   start_date: Timestamp;
   limit_date: Timestamp;
+  return_grace_deadline?: Timestamp;
   actived: boolean;
   return_id?: string;
   return_status?: "AWAITING_PHOTO" | "PENDING_CONFIRMATION" | "CONFIRMED";
+  return_deadline?: Timestamp;
+  return_penalty_applied?: boolean;
 }
 
 export interface LoanWithItem extends Loan {

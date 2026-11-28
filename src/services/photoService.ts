@@ -3,54 +3,56 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 
 export type PhotoSource = "camera" | "library";
 
-const MAX_WIDTH = 800;
-const JPEG_QUALITY = 0.6;
+const MAX_WIDTH = 600;
+const JPEG_QUALITY = 0.35;
+export const MAX_RETURN_PHOTOS = 3;
+export const MAX_RETURN_PHOTO_DATA_URI_LENGTH = 120_000;
 
-/**
- * Abre la cámara o la galería, reduce la imagen y la devuelve como
- * data URI (texto) lista para guardar en Firestore.
- * Devuelve null si el usuario cancela o no concede permisos.
- */
-export async function pickItemPhoto(source: PhotoSource): Promise<string | null> {
+/** Captures one photo or selects up to the remaining return photo count. */
+export async function pickItemPhotos(source: PhotoSource, maxPhotos = MAX_RETURN_PHOTOS): Promise<string[]> {
+  const selectionLimit = Math.max(1, Math.min(MAX_RETURN_PHOTOS, maxPhotos));
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [4, 3],
-    quality: 0.8,
+    quality: 0.7,
+    ...(source === "camera"
+      ? { allowsEditing: true }
+      : { allowsMultipleSelection: true, selectionLimit }),
   };
 
   let result: ImagePicker.ImagePickerResult;
-
   if (source === "camera") {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      throw new Error("CAMERA_PERMISSION_DENIED");
-    }
+    if (!permission.granted) throw new Error("CAMERA_PERMISSION_DENIED");
     result = await ImagePicker.launchCameraAsync(options);
   } else {
     result = await ImagePicker.launchImageLibraryAsync(options);
   }
+  if (result.canceled || !result.assets?.length) return [];
 
-  if (result.canceled || !result.assets || result.assets.length === 0) {
-    return null;
-  }
+  return Promise.all(result.assets.slice(0, selectionLimit).map(async (asset) => {
+    const context = ImageManipulator.manipulate(asset.uri);
+    context.resize({ width: MAX_WIDTH });
+    const rendered = await context.renderAsync();
+    const saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: JPEG_QUALITY, base64: true });
+    if (!saved.base64) throw new Error("No se pudo procesar una de las fotos.");
+    let dataUri = `data:image/jpeg;base64,${saved.base64}`;
 
-  const context = ImageManipulator.manipulate(result.assets[0].uri);
-  context.resize({ width: MAX_WIDTH });
-  const image = await context.renderAsync();
-  const saved = await image.saveAsync({
-    format: SaveFormat.JPEG,
-    compress: JPEG_QUALITY,
-    base64: true,
-  });
+    if (dataUri.length > MAX_RETURN_PHOTO_DATA_URI_LENGTH) {
+      const smallerContext = ImageManipulator.manipulate(asset.uri);
+      smallerContext.resize({ width: 400 });
+      const smaller = await smallerContext.renderAsync();
+      const compact = await smaller.saveAsync({ format: SaveFormat.JPEG, compress: 0.2, base64: true });
+      if (!compact.base64) throw new Error("No se pudo comprimir una de las fotos.");
+      dataUri = `data:image/jpeg;base64,${compact.base64}`;
+    }
 
-  if (!saved.base64) return null;
+    if (dataUri.length > MAX_RETURN_PHOTO_DATA_URI_LENGTH) {
+      throw new Error("Una foto supera el tamaño máximo. Prueba con otra imagen de menor resolución.");
+    }
+    return dataUri;
+  }));
+}
 
-  // Log temporal para verificar el tamaño real de la foto
-  const byteSize = Math.ceil(saved.base64.length * 0.75);
-  console.log(
-    `📸 Foto procesada: ${Math.round(byteSize / 1024)} KB (límite Firestore: ~1000 KB)`
-  );
-
-  return `data:image/jpeg;base64,${saved.base64}`;
+export async function pickItemPhoto(source: PhotoSource): Promise<string | null> {
+  return (await pickItemPhotos(source, 1))[0] ?? null;
 }

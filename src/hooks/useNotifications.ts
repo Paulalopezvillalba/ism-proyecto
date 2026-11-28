@@ -81,7 +81,7 @@ export function useNotifications(
     [userId, isAdmin, user]
   );
 
-  // La foto completada convierte el borrador en una devolución pendiente.
+  // La devolución creada tras subir las fotos queda pendiente de confirmación.
   // Escuchar la colección permite avisar al administrador sin esperar a que abra Inicio.
   useEffect(() => {
     if (!isAdmin || !userId) return;
@@ -104,6 +104,13 @@ export function useNotifications(
     );
     return unsubscribe;
   }, [isAdmin, userId, reload]);
+
+  // Recheck return deadlines while the app is open. User and admin sweeps are idempotent.
+  useEffect(() => {
+    if (!userId) return;
+    const timer = setInterval(() => void reload(true), 60_000);
+    return () => clearInterval(timer);
+  }, [userId, reload]);
 
   const persist = useCallback(
     (next: Set<string>) => {

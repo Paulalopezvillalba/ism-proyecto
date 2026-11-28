@@ -11,9 +11,27 @@ import { DEPARTMENT_LABELS } from "../../utils/labels";
 import { Colors, Spacing, Typography } from "../../theme";
 
 type Filter = "pending" | "history";
+
 function formatDate(value: unknown): string {
-  const date = value instanceof Date ? value : typeof value === "string" || typeof value === "number" ? new Date(value) : value && typeof value === "object" && "toDate" in value && typeof (value as { toDate?: unknown }).toDate === "function" ? (value as { toDate: () => Date }).toDate() : null;
-  return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" }).format(date) : "Sin fecha";
+  const date = value instanceof Date
+    ? value
+    : typeof value === "string" || typeof value === "number"
+      ? new Date(value)
+      : value && typeof value === "object" && "toDate" in value && typeof (value as { toDate?: unknown }).toDate === "function"
+        ? (value as { toDate: () => Date }).toDate()
+        : null;
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date)
+    : "Sin fecha";
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={styles.infoValue}>{value}</Text>
+    </View>
+  );
 }
 
 export default function ReturnsScreen() {
@@ -25,56 +43,207 @@ export default function ReturnsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
   const load = useCallback(async (refresh = false) => {
     if (!firebaseUser?.uid) return;
     if (refresh) setRefreshing(true);
-    try { setOverview(await getReturnsOverview(firebaseUser.uid)); }
-    catch (error) { Alert.alert("No se pudieron cargar", error instanceof Error ? error.message : "Inténtalo de nuevo."); }
-    finally { setLoading(false); setRefreshing(false); }
+    try {
+      setOverview(await getReturnsOverview(firebaseUser.uid));
+    } catch (error) {
+      Alert.alert("No se pudieron cargar", error instanceof Error ? error.message : "Inténtalo de nuevo.");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, [firebaseUser]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const confirm = (entry: PendingReturnDetails) => Alert.alert("Confirmar devolución", `¿Confirmas que has recibido «${entry.item.name}»?`, [
-    { text: "Cancelar", style: "cancel" },
-    { text: "Confirmar", onPress: () => {
-      const adminId = firebaseUser?.uid;
-      if (!adminId) return;
-      setBusyId(entry.returnRecord.id);
-      void confirmReturn(entry.returnRecord, adminId).then(() => load(true)).then(() => Alert.alert("Devolución confirmada", "El artículo ya está disponible en el inventario."))
-        .catch((error) => Alert.alert("No se pudo confirmar", error instanceof Error ? error.message : "Inténtalo de nuevo."))
-        .finally(() => setBusyId(null));
-    } },
-  ]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    const timer = setInterval(() => void load(), 60_000);
+    return () => clearInterval(timer);
+  }, [load]));
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></View>;
+  const confirm = (entry: PendingReturnDetails) => Alert.alert(
+    "Confirmar devolución",
+    `¿Confirmas que has recibido «${entry.item.name}»?`,
+    [
+      { text: "Cancelar", style: "cancel" },
+      {
+        text: "Confirmar",
+        onPress: () => {
+          const adminId = firebaseUser?.uid;
+          if (!adminId) return;
+          setBusyId(entry.returnRecord.id);
+          void confirmReturn(entry.returnRecord, adminId)
+            .then(() => load(true))
+            .then(() => Alert.alert("Devolución confirmada", "El artículo ya está disponible en el inventario."))
+            .catch((error) => Alert.alert("No se pudo confirmar", error instanceof Error ? error.message : "Inténtalo de nuevo."))
+            .finally(() => setBusyId(null));
+        },
+      },
+    ],
+  );
+
+  if (loading) {
+    return <View style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></View>;
+  }
+
   const entries = filter === "pending" ? overview.returnsToConfirm : overview.confirmedReturns;
-  return <View style={[styles.screen, { paddingTop: insets.top + Spacing.md }]}>
-    <Text style={styles.title}>Devoluciones</Text>
-    <View style={styles.filters}>
-      {(["pending", "history"] as const).map((value) => <TouchableOpacity key={value} style={[styles.filter, filter === value && styles.filterActive]} onPress={() => setFilter(value)} accessibilityRole="button">
-        <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>{value === "pending" ? `Por confirmar (${overview.returnsToConfirm.length})` : `Historial (${overview.confirmedReturns.length})`}</Text>
-      </TouchableOpacity>)}
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top + Spacing.md }]}>
+      <Text style={styles.title}>Devoluciones</Text>
+      <View style={styles.filters}>
+        {(["pending", "history"] as const).map((value) => (
+          <TouchableOpacity
+            key={value}
+            style={[styles.filter, filter === value && styles.filterActive]}
+            onPress={() => { setFilter(value); setExpandedId(null); }}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.filterText, filter === value && styles.filterTextActive]}>
+              {value === "pending" ? `Por confirmar (${overview.returnsToConfirm.length})` : `Historial (${overview.confirmedReturns.length})`}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <FlatList
+        data={entries}
+        keyExtractor={(entry) => entry.returnRecord.id}
+        contentContainerStyle={entries.length ? styles.list : styles.emptyList}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={Colors.primary} />}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons name={filter === "pending" ? "time-outline" : "checkmark-done-outline"} size={42} color={Colors.primaryLight} />
+            <Text style={styles.emptyTitle}>{filter === "pending" ? "No hay devoluciones por confirmar" : "Todavía no hay devoluciones confirmadas"}</Text>
+          </View>
+        }
+        renderItem={({ item: entry }) => {
+          const expanded = expandedId === entry.returnRecord.id;
+          return (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.headingCopy}>
+                  <Text style={styles.itemName} numberOfLines={1}>{entry.item.name}</Text>
+                  <Text style={styles.department}>{DEPARTMENT_LABELS[entry.item.department]}</Text>
+                </View>
+                <View style={styles.statusBadge}>
+                  <Text style={[styles.statusText, filter === "pending" ? styles.pendingText : styles.confirmedText]}>
+                    {filter === "pending" ? "Pendiente" : "Confirmada"}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.photosTitle}>Estado devuelto <Text style={styles.photoCount}>{entry.currentPhotos.length}</Text></Text>
+              {entry.currentPhotos.length ? (
+                <View style={styles.photoGrid}>
+                  {entry.currentPhotos.map((uri, index) => <Image key={`current-${index}`} source={{ uri }} style={styles.photoThumb} resizeMode="cover" />)}
+                </View>
+              ) : <Text style={styles.photoEmpty}>Sin fotos adjuntas</Text>}
+
+              <View style={styles.previousBlock}>
+                <Text style={styles.previousLabel}>Devolución anterior</Text>
+                {entry.previousPhotos.length ? (
+                  <View style={styles.photoGrid}>
+                    {entry.previousPhotos.map((uri, index) => <Image key={`previous-${index}`} source={{ uri }} style={styles.previousThumb} resizeMode="cover" />)}
+                  </View>
+                ) : <Text style={styles.photoEmpty}>Sin fotos previas</Text>}
+              </View>
+
+              <View style={styles.summary}>
+                <InfoRow label="Usuario" value={entry.userEmail} />
+                <InfoRow label="Inicio del préstamo" value={formatDate(entry.loan.start_date)} />
+                <InfoRow label="Límite del préstamo" value={formatDate(entry.loan.limit_date)} />
+                <InfoRow label="Entregar en el local" value={formatDate(entry.returnRecord.confirmation_deadline)} />
+              </View>
+
+              <TouchableOpacity
+                style={styles.moreButton}
+                onPress={() => setExpandedId(expanded ? null : entry.returnRecord.id)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+              >
+                <Text style={styles.moreText}>{expanded ? "Menos información" : "Más información"}</Text>
+                <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={17} color={Colors.primary} />
+              </TouchableOpacity>
+
+              {expanded && (
+                <View style={styles.details}>
+                  <InfoRow label="ID devolución" value={entry.returnRecord.id} />
+                  <InfoRow label="ID artículo" value={entry.returnRecord.id_item ?? entry.item.id} />
+                  <InfoRow label="ID usuario" value={entry.loan.id_user} />
+                  <InfoRow label="ID préstamo" value={entry.loan.id} />
+                  <InfoRow label="Solicitud creada" value={formatDate(entry.returnRecord.date)} />
+                  {entry.returnRecord.photo_uploaded_at && <InfoRow label="Fotos adjuntadas" value={formatDate(entry.returnRecord.photo_uploaded_at)} />}
+                  {entry.returnRecord.penalty_applied && <Text style={styles.overdue}>Penalización aplicada por superar el plazo.</Text>}
+                  {filter === "history" && <InfoRow label="Confirmó" value={entry.returnRecord.id_admin ?? "No registrado"} />}
+                </View>
+              )}
+
+              {filter === "pending" ? (
+                <View style={styles.actions}>
+                  <TouchableOpacity style={[styles.button, busyId === entry.returnRecord.id && styles.disabled]} disabled={busyId === entry.returnRecord.id} onPress={() => confirm(entry)}>
+                    {busyId === entry.returnRecord.id ? <ActivityIndicator color={Colors.textLight} /> : <Text style={styles.buttonText}>Confirmar</Text>}
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[styles.button, styles.incidence, busyId === entry.returnRecord.id && styles.disabled]} disabled={busyId === entry.returnRecord.id} onPress={() => navigation.navigate("CreateIncidence", { returnId: entry.returnRecord.id })}>
+                    <Text style={styles.buttonText}>Incidencia</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <Text style={styles.confirmed}>Confirmada · {formatDate(entry.returnRecord.confirmed_at ?? entry.returnRecord.date)}</Text>
+              )}
+            </View>
+          );
+        }}
+      />
     </View>
-    <FlatList data={entries} keyExtractor={(entry) => entry.returnRecord.id} contentContainerStyle={entries.length ? styles.list : styles.emptyList} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={Colors.primary} />} ListEmptyComponent={<View style={styles.empty}><Ionicons name={filter === "pending" ? "time-outline" : "checkmark-done-outline"} size={44} color={Colors.primaryLight} /><Text style={styles.emptyTitle}>{filter === "pending" ? "No hay devoluciones por confirmar" : "Todavía no hay devoluciones confirmadas"}</Text></View>} renderItem={({ item: entry }) => <View style={styles.card}>
-      <Text style={styles.itemName}>{entry.item.name}</Text>
-      <Text style={styles.department}>{DEPARTMENT_LABELS[entry.item.department]}</Text>
-      {entry.returnRecord.photo ? <Image source={{ uri: entry.returnRecord.photo }} style={styles.photo} resizeMode="cover" /> : <Text style={styles.info}>No hay foto adjunta en este registro.</Text>}
-      <Text style={styles.info}>ID de devolución: {entry.returnRecord.id}</Text>
-      <Text style={styles.info}>ID de artículo: {entry.returnRecord.id_item ?? entry.item.id}</Text>
-      <Text style={styles.info}>Usuario: {entry.userEmail}</Text>
-      <Text style={styles.info}>ID de usuario: {entry.loan.id_user}</Text>
-      <Text style={styles.info}>ID de préstamo: {entry.loan.id}</Text>
-      <Text style={styles.info}>Préstamo iniciado: {formatDate(entry.loan.start_date)}</Text>
-      <Text style={styles.info}>Fecha límite: {formatDate(entry.loan.limit_date)}</Text>
-      <Text style={styles.info}>Devolución: {formatDate(entry.returnRecord.date)}</Text>
-      {entry.returnRecord.photo_uploaded_at && <Text style={styles.info}>Foto adjuntada: {formatDate(entry.returnRecord.photo_uploaded_at)}</Text>}
-      {filter === "pending" ? <Text style={styles.pending}>Pendiente de confirmar</Text> : <Text style={styles.info}>Confirmó: {entry.returnRecord.id_admin ?? "Administrador no registrado"}</Text>}
-      {filter === "pending" ? <View style={styles.actions}>
-        <TouchableOpacity style={[styles.button, busyId === entry.returnRecord.id && styles.disabled]} disabled={busyId === entry.returnRecord.id} onPress={() => confirm(entry)}>{busyId === entry.returnRecord.id ? <ActivityIndicator color={Colors.textLight} /> : <Text style={styles.buttonText}>Confirmar devolución</Text>}</TouchableOpacity>
-        <TouchableOpacity style={[styles.button, styles.incidence, busyId === entry.returnRecord.id && styles.disabled]} disabled={busyId === entry.returnRecord.id} onPress={() => navigation.navigate("CreateIncidence", { returnId: entry.returnRecord.id })}><Text style={styles.buttonText}>Crear incidencia</Text></TouchableOpacity>
-      </View> : <Text style={styles.confirmed}>Confirmada · {formatDate(entry.returnRecord.confirmed_at ?? entry.returnRecord.date)}</Text>}
-    </View>} />
-  </View>;
+  );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: Colors.backgroundLight, paddingHorizontal: Spacing.lg }, center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.backgroundLight }, title: { ...Typography.heading, color: Colors.primaryDark, fontSize: 25, marginBottom: Spacing.md }, filters: { flexDirection: "row", backgroundColor: Colors.surface, borderRadius: Spacing.radiusMedium, padding: 4, marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.border }, filter: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: Spacing.radiusSmall }, filterActive: { backgroundColor: Colors.primary }, filterText: { ...Typography.button, color: Colors.textSecondary, fontSize: 14 }, filterTextActive: { color: Colors.textLight }, list: { paddingBottom: Spacing.xl }, emptyList: { flexGrow: 1, justifyContent: "center" }, empty: { alignItems: "center", padding: Spacing.xl }, emptyTitle: { ...Typography.subheading, color: Colors.primaryDark, marginTop: Spacing.md, textAlign: "center" }, card: { backgroundColor: Colors.surface, borderRadius: Spacing.radiusLarge, borderWidth: 1, borderColor: Colors.border, padding: Spacing.md, marginTop: Spacing.sm }, itemName: { ...Typography.subheading, color: Colors.primaryDark, fontSize: 18 }, department: { ...Typography.small, color: Colors.textSecondary }, photo: { width: "100%", height: 220, borderRadius: Spacing.radiusMedium, marginTop: Spacing.md, marginBottom: Spacing.sm, backgroundColor: Colors.backgroundLight }, info: { ...Typography.body, color: Colors.text, fontSize: 14, marginTop: Spacing.xs }, pending: { ...Typography.button, color: Colors.warning, marginTop: Spacing.md }, actions: { flexDirection: "row", gap: Spacing.sm, marginTop: Spacing.md }, button: { flex: 1, minHeight: 46, alignItems: "center", justifyContent: "center", backgroundColor: Colors.success, borderRadius: Spacing.radiusSmall, paddingHorizontal: Spacing.sm }, incidence: { backgroundColor: Colors.warning }, disabled: { opacity: 0.6 }, buttonText: { ...Typography.button, color: Colors.textLight, fontSize: 13 }, confirmed: { ...Typography.button, color: Colors.success, marginTop: Spacing.md } });
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: Colors.backgroundLight, paddingHorizontal: Spacing.lg },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: Colors.backgroundLight },
+  title: { ...Typography.heading, color: Colors.primaryDark, fontSize: 25, marginBottom: Spacing.md },
+  filters: { flexDirection: "row", backgroundColor: Colors.surface, borderRadius: Spacing.radiusMedium, padding: 4, marginBottom: Spacing.sm, borderWidth: 1, borderColor: Colors.border },
+  filter: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: Spacing.radiusSmall },
+  filterActive: { backgroundColor: Colors.primary },
+  filterText: { ...Typography.button, color: Colors.textSecondary, fontSize: 14 },
+  filterTextActive: { color: Colors.textLight },
+  list: { paddingBottom: Spacing.xl },
+  emptyList: { flexGrow: 1, justifyContent: "center" },
+  empty: { alignItems: "center", padding: Spacing.xl },
+  emptyTitle: { ...Typography.subheading, color: Colors.primaryDark, marginTop: Spacing.md, textAlign: "center" },
+  card: { backgroundColor: Colors.surface, borderRadius: Spacing.radiusLarge, borderWidth: 1, borderColor: Colors.border, padding: Spacing.md, marginTop: Spacing.sm },
+  cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: Spacing.sm },
+  headingCopy: { flex: 1 },
+  itemName: { ...Typography.subheading, color: Colors.primaryDark, fontSize: 17 },
+  department: { ...Typography.small, color: Colors.textSecondary, marginTop: 1 },
+  statusBadge: { paddingHorizontal: Spacing.sm, paddingVertical: 4, borderRadius: Spacing.radiusRound, backgroundColor: Colors.backgroundLight },
+  statusText: { ...Typography.small },
+  pendingText: { color: Colors.warning },
+  confirmedText: { color: Colors.success },
+  photosTitle: { ...Typography.button, color: Colors.primaryDark, fontSize: 13, marginTop: Spacing.md },
+  photoCount: { color: Colors.textSecondary, fontWeight: "400" },
+  photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs, marginTop: Spacing.xs },
+  photoThumb: { width: 82, height: 82, borderRadius: Spacing.radiusSmall, backgroundColor: Colors.backgroundLight },
+  previousBlock: { marginTop: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border },
+  previousLabel: { ...Typography.small, color: Colors.textSecondary },
+  previousThumb: { width: 58, height: 58, borderRadius: Spacing.radiusSmall, backgroundColor: Colors.backgroundLight },
+  photoEmpty: { ...Typography.small, color: Colors.textSecondary, marginTop: Spacing.xs },
+  summary: { marginTop: Spacing.md, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: Colors.border },
+  infoRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: Spacing.md, paddingVertical: 5 },
+  infoLabel: { ...Typography.small, color: Colors.textSecondary, flex: 0.9 },
+  infoValue: { ...Typography.small, color: Colors.text, flex: 1.3, textAlign: "right" },
+  moreButton: { minHeight: 40, marginTop: Spacing.xs, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.xs },
+  moreText: { ...Typography.button, color: Colors.primary, fontSize: 13 },
+  details: { borderTopWidth: 1, borderTopColor: Colors.border, paddingTop: Spacing.xs },
+  overdue: { ...Typography.small, color: Colors.error, paddingVertical: Spacing.xs },
+  actions: { flexDirection: "row", gap: Spacing.sm, marginTop: Spacing.sm },
+  button: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center", backgroundColor: Colors.success, borderRadius: Spacing.radiusSmall, paddingHorizontal: Spacing.sm },
+  incidence: { backgroundColor: Colors.warning },
+  disabled: { opacity: 0.6 },
+  buttonText: { ...Typography.button, color: Colors.textLight, fontSize: 13 },
+  confirmed: { ...Typography.small, color: Colors.success, textAlign: "center", marginTop: Spacing.sm },
+});

@@ -4,8 +4,8 @@ import { db } from "../../firebase";
 import type { Loan } from "../types/loan";
 import type { User } from "../types/user";
 import type { Notification } from "../types/notification";
-import { getReturnsOverview } from "./returnsService";
-import { GRACE_DAYS } from "./loansService";
+import { applyExpiredReturnPenaltiesForUser, getReturnsOverview } from "./returnsService";
+import { getLoanReturnDeadline } from "./loansService";
 
 const HOURS_BEFORE_DUE_REMINDER = 24;
 const HOUR_IN_MS = 60 * 60 * 1000;
@@ -92,7 +92,7 @@ export async function getUserNotifications(
     query(collection(db, "loans"), where("id_user", "==", userId))
   );
 
-  const loans = loansSnap.docs
+  const userLoans = loansSnap.docs
     .map(
       (document) =>
         ({
@@ -100,8 +100,10 @@ export async function getUserNotifications(
           id: document.id,
         }) as Loan
     )
-    .filter(hasValidLoanData)
-    .filter((loan) => loan.actived !== false);
+    .filter(hasValidLoanData);
+
+  await applyExpiredReturnPenaltiesForUser(userId, userLoans);
+  const loans = userLoans.filter((loan) => loan.actived !== false);
 
   const now = new Date();
 
@@ -132,11 +134,8 @@ export async function getUserNotifications(
 
     if (hoursUntilDeadline >= 0) return;
 
-    const daysLate = Math.ceil(Math.abs(hoursUntilDeadline) / 24);
-
-    // RF-32: vencido, pero todavía dentro del margen
-    if (daysLate < GRACE_DAYS) {
-      const daysRemaining = GRACE_DAYS - daysLate;
+    const returnDeadline = getLoanReturnDeadline(limitDate);
+    if (now <= returnDeadline) {
 
       notifications.push({
         id: `overdue-grace-${loan.id}`,
@@ -144,29 +143,21 @@ export async function getUserNotifications(
         title: "Préstamo vencido",
         message: `El plazo venció el ${formatDate(
           loan.limit_date
-        )}. Si no lo devuelves en ${plural(
-          daysRemaining,
-          "día",
-          "días"
-        )}, se aplicará una penalización.`,
+        )}. Puedes devolverlo hasta el ${formatDate(returnDeadline)} inclusive.`,
         priority: "URGENT",
         target: "Loans",
       });
       return;
     }
 
-    // RF-32 y RF-33: margen agotado
+    // El margen de tres días laborables ya ha terminado.
     notifications.push({
       id: `penalty-due-${loan.id}`,
       kind: "PENALTY",
       title: "Margen de devolución agotado",
       message: `El préstamo venció el ${formatDate(
         loan.limit_date
-      )} y han pasado más de ${plural(
-        GRACE_DAYS,
-        "día",
-        "días"
-      )}. Devuélvelo cuanto antes: se aplicará una penalización en tu perfil.`,
+      )}; el margen terminó el ${formatDate(returnDeadline)}. Devuélvelo cuanto antes.`,
       priority: "URGENT",
       target: "Profile",
     });
@@ -220,8 +211,9 @@ export async function getAdminNotifications(
 
     const hoursUntilDeadline =
       (limitDate.getTime() - now.getTime()) / HOUR_IN_MS;
+    const returnDeadline = getLoanReturnDeadline(limitDate);
 
-    if (hoursUntilDeadline < 0) {
+    if (now > returnDeadline) {
       const daysLate = Math.ceil(Math.abs(hoursUntilDeadline) / 24);
 
       notifications.push({
@@ -230,7 +222,7 @@ export async function getAdminNotifications(
         title: "Préstamo vencido",
         message: `«${entry.item.name}» debía devolverse el ${formatDate(
           entry.loan.limit_date
-        )}. Usuario: ${entry.userEmail}. Retraso: ${plural(
+        )}. El margen acabó el ${formatDate(returnDeadline)}. Usuario: ${entry.userEmail}. Retraso: ${plural(
           daysLate,
           "día",
           "días"
@@ -241,7 +233,7 @@ export async function getAdminNotifications(
       return;
     }
 
-    if (hoursUntilDeadline <= HOURS_BEFORE_DUE_REMINDER) {
+    if (hoursUntilDeadline >= 0 && hoursUntilDeadline <= HOURS_BEFORE_DUE_REMINDER) {
       notifications.push({
         id: `admin-due-reminder-${entry.loan.id}`,
         kind: "DUE_SOON",

@@ -9,7 +9,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { useAuth } from "../../context/AuthContext";
 import { getItemById } from "../../services/itemsService";
-import { createLoan, GRACE_DAYS, LOAN_ERROR_MESSAGES } from "../../services/loansService";
+import { createLoan, getLoanReturnDeadline, GRACE_DAYS, LOAN_ERROR_MESSAGES } from "../../services/loansService";
 import type { LoanErrorCode } from "../../services/loansService";
 import ItemImage from "../../components/ItemImage";
 import type { Item } from "../../types/item";
@@ -125,6 +125,7 @@ export default function LoanScreen({ navigation, route }: Props) {
 
   const maxDateStr = toDateString(addDays(today, item.num_days_limit));
   const limitText = endDate ? formatDate(fromDateString(endDate)) : "";
+  const graceDeadlineText = endDate ? formatDate(getLoanReturnDeadline(fromDateString(endDate))) : "";
   const canSubmit = !!endDate && accepted && !saving;
 
   return (
@@ -182,7 +183,8 @@ export default function LoanScreen({ navigation, route }: Props) {
           </View>
           <Text style={styles.noticeText}>
             Debes devolver el artículo antes del {limitText}. Si incumples esa fecha, tendrás
-            un máximo de {GRACE_DAYS} días más para devolverlo. Pasado ese plazo serás penalizado.
+            un margen de {GRACE_DAYS} días laborables, hasta el {graceDeadlineText} inclusive.
+            Después de esa fecha se aplicará una penalización.
           </Text>
 
           <TouchableOpacity

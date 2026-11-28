@@ -1,6 +1,6 @@
 import type { LoanWithItem } from "../types/loan";
-import { GRACE_DAYS } from "../services/loansService";
-import { startOfDay } from "./dates";
+import { getLoanReturnDeadline } from "../services/loansService";
+import { formatDate, startOfDay } from "./dates";
 
 export type LoanStatus = "ACTIVE" | "DUE_TODAY" | "LATE" | "OVERDUE" | "RETURNED" | "RETURN_AWAITING_PHOTO" | "RETURN_PENDING_CONFIRMATION";
 
@@ -28,7 +28,13 @@ export function getLoanStatus(
       return { status: "RETURN_AWAITING_PHOTO", detail: "Añade la foto para completar la devolución" };
     }
     if (loan.return_status === "PENDING_CONFIRMATION") {
-      return { status: "RETURN_PENDING_CONFIRMATION", detail: "Pendiente de confirmación del administrador" };
+      const deadline = loan.return_deadline?.toDate();
+      return {
+        status: "RETURN_PENDING_CONFIRMATION",
+        detail: deadline
+          ? `Pendiente de confirmación. Entrégalo en el local hasta el ${formatDate(deadline)} inclusive.`
+          : "Pendiente de confirmación del administrador",
+      };
     }
     return { status: "RETURNED", detail: "Devuelto" };
   }
@@ -39,16 +45,16 @@ export function getLoanStatus(
   if (diff === 1) return { status: "ACTIVE", detail: "Vence mañana" };
   if (diff === 0) return { status: "DUE_TODAY", detail: "Vence hoy" };
 
-  // Fuera de plazo: aplican los días de margen antes de la penalización
-  const remainingGrace = GRACE_DAYS + diff; // diff es negativo
-  if (remainingGrace > 0) {
+  const graceDeadline = startOfDay(getLoanReturnDeadline(loan.limit_date.toDate()));
+  const graceDaysRemaining = daysBetween(now, graceDeadline);
+  if (graceDaysRemaining > 0) {
     return {
       status: "LATE",
-      detail: `Fuera de plazo: te quedan ${plural(remainingGrace)} de margen`,
+      detail: `El plazo venció: puedes devolverlo hasta el ${formatDate(graceDeadline)} inclusive`,
     };
   }
-  if (remainingGrace === 0) {
-    return { status: "LATE", detail: "Fuera de plazo: hoy es tu último día de margen" };
+  if (graceDaysRemaining === 0) {
+    return { status: "LATE", detail: "Hoy es el último día laborable para devolverlo" };
   }
   return { status: "OVERDUE", detail: "Margen agotado: devuélvelo cuanto antes" };
 }

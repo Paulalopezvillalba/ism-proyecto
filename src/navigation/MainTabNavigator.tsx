@@ -82,9 +82,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
       <Tab.Screen name="Loans" component={LoansComponent} options={{ title: "Préstamos" }} />
-      {isAdmin && (
-        <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />
-      )}
+      <Tab.Screen name="Returns" component={isAdmin ? ReturnsScreen : LoansComponent} options={{ title: "Devoluciones" }} />
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}

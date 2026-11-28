@@ -9,6 +9,18 @@ import { addDays, endOfDay, startOfDay } from "../utils/dates";
 export const MAX_ACTIVE_LOANS = 10;
 export const GRACE_DAYS = 3; // días extra de margen tras la fecha límite
 
+/** Último día para devolver el préstamo: tres días laborables tras su fecha límite. */
+export function getLoanReturnDeadline(limitDate: Date): Date {
+  const deadline = new Date(limitDate);
+  let remaining = GRACE_DAYS;
+  while (remaining > 0) {
+    deadline.setDate(deadline.getDate() + 1);
+    if (deadline.getDay() !== 0 && deadline.getDay() !== 6) remaining -= 1;
+  }
+  deadline.setHours(23, 59, 59, 999);
+  return deadline;
+}
+
 export type LoanErrorCode =
   | "ITEM_NOT_FOUND"
   | "USER_NOT_FOUND"
@@ -81,6 +93,7 @@ export async function createLoan({ itemId, userId, endDate }: CreateLoanParams):
       id_user: userId,
       start_date: Timestamp.fromDate(now),
       limit_date: Timestamp.fromDate(endOfDay(chosen)), // vale hasta el final de ese día
+      return_grace_deadline: Timestamp.fromDate(getLoanReturnDeadline(endOfDay(chosen))),
       actived: true,
     });
     tx.update(itemRef, { state: "LOANED" });
