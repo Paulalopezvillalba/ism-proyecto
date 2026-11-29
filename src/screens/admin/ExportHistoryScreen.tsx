@@ -10,7 +10,11 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Calendar, type DateData } from "react-native-calendars";
+import {
+  Calendar,
+  LocaleConfig,
+  type DateData,
+} from "react-native-calendars";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -27,8 +31,33 @@ import {
   toDateString,
 } from "../../utils/dates";
 
-type Preset = "7d" | "30d" | "month" | "year";
+// Calendario en español, con la semana empezando en lunes
+LocaleConfig.locales.es = {
+  monthNames: [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+  ],
+  monthNamesShort: [
+    "Ene.", "Feb.", "Mar.", "Abr.", "May.", "Jun.",
+    "Jul.", "Ago.", "Sep.", "Oct.", "Nov.", "Dic.",
+  ],
+  dayNames: [
+    "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado",
+  ],
+  dayNamesShort: ["Dom.", "Lun.", "Mar.", "Mié.", "Jue.", "Vie.", "Sáb."],
+  today: "Hoy",
+};
+LocaleConfig.defaultLocale = "es";
+
+type Preset = "7d" | "30d" | "month" | "year" | "custom";
 type PickerTarget = "from" | "to" | null;
+
+const PRESET_LABELS: Record<Exclude<Preset, "custom">, string> = {
+  "7d": "7 días",
+  "30d": "30 días",
+  month: "Este mes",
+  year: "Este año",
+};
 
 function subtractDays(date: Date, days: number): Date {
   const result = new Date(date);
@@ -44,14 +73,74 @@ function displayDate(date: Date): string {
   }).format(date);
 }
 
+// ---------- Componentes (fuera de la pantalla para que no se recreen) ----------
+
+function DateButton({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: Date;
+  onPress: () => void;
+}) {
+  return (
+    <View style={styles.dateField}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TouchableOpacity
+        style={styles.dateButton}
+        onPress={onPress}
+        accessibilityRole="button"
+      >
+        <Ionicons name="calendar-outline" size={18} color={Colors.primary} />
+        <Text style={styles.dateText}>{displayDate(value)}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function CheckRow({
+  checked,
+  label,
+  onPress,
+  icon,
+}: {
+  checked: boolean;
+  label: string;
+  onPress: () => void;
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.checkRow}
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+    >
+      <View style={styles.checkLabelGroup}>
+        <View style={styles.activityIcon}>
+          <Ionicons name={icon} size={19} color={Colors.primary} />
+        </View>
+        <Text style={styles.checkText}>{label}</Text>
+      </View>
+
+      <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
+        {checked && (
+          <Ionicons name="checkmark" size={15} color={Colors.textLight} />
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+// ---------- Pantalla ----------
+
 export default function ExportHistoryScreen() {
   const insets = useSafeAreaInsets();
   const { adminData, firebaseUser } = useAuth();
   const now = useMemo(() => new Date(), []);
 
-  const [from, setFrom] = useState(() =>
-    startOfDay(subtractDays(now, 30))
-  );
+  const [from, setFrom] = useState(() => startOfDay(subtractDays(now, 30)));
   const [to, setTo] = useState(() => endOfDay(now));
   const [preset, setPreset] = useState<Preset>("30d");
   const [pickerTarget, setPickerTarget] = useState<PickerTarget>(null);
@@ -63,7 +152,7 @@ export default function ExportHistoryScreen() {
 
   const departments = adminData?.departments ?? [];
 
-  const applyPreset = (value: Preset) => {
+  const applyPreset = (value: Exclude<Preset, "custom">) => {
     const today = new Date();
     setPreset(value);
 
@@ -91,24 +180,18 @@ export default function ExportHistoryScreen() {
       if (selected < from) setFrom(startOfDay(selected));
     }
 
-    setPreset("30d");
+    setPreset("custom");
     setPickerTarget(null);
   };
 
   const handleExport = async () => {
     if (!firebaseUser?.uid) {
-      Alert.alert(
-        "Sin sesión",
-        "Vuelve a iniciar sesión e inténtalo de nuevo."
-      );
+      Alert.alert("Sin sesión", "Vuelve a iniciar sesión e inténtalo de nuevo.");
       return;
     }
 
     if (!includeLoans && !includeReturns && !includeIncidences) {
-      Alert.alert(
-        "Nada que exportar",
-        "Selecciona al menos un tipo de actividad."
-      );
+      Alert.alert("Nada que exportar", "Selecciona al menos un tipo de actividad.");
       return;
     }
 
@@ -128,7 +211,7 @@ export default function ExportHistoryScreen() {
       await shareHistoryExport(result.uri);
 
       Alert.alert(
-        "Historial exportado",
+        "Informe generado",
         `Se han incluido ${result.rowCount} registros en ${result.filename}.`
       );
     } catch (error: unknown) {
@@ -142,79 +225,7 @@ export default function ExportHistoryScreen() {
     }
   };
 
-  const PickerButton = ({
-    target,
-    label,
-    value,
-  }: {
-    target: Exclude<PickerTarget, null>;
-    label: string;
-    value: Date;
-  }) => (
-    <View style={styles.dateField}>
-      <Text style={styles.fieldLabel}>{label}</Text>
-      <TouchableOpacity
-        style={styles.dateButton}
-        onPress={() => setPickerTarget(target)}
-        accessibilityRole="button"
-      >
-        <Ionicons
-          name="calendar-outline"
-          size={18}
-          color={Colors.primary}
-        />
-        <Text style={styles.dateText}>{displayDate(value)}</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  const CheckRow = ({
-    checked,
-    label,
-    onPress,
-    icon,
-  }: {
-    checked: boolean;
-    label: string;
-    onPress: () => void;
-    icon: React.ComponentProps<typeof Ionicons>["name"];
-  }) => (
-    <TouchableOpacity
-      style={styles.checkRow}
-      onPress={onPress}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
-    >
-      <View style={styles.checkLabelGroup}>
-        <View style={styles.activityIcon}>
-          <Ionicons name={icon} size={19} color={Colors.primary} />
-        </View>
-        <Text style={styles.checkText}>{label}</Text>
-      </View>
-
-      <View
-        style={[
-          styles.checkbox,
-          checked && styles.checkboxChecked,
-        ]}
-      >
-        {checked && (
-          <Ionicons
-            name="checkmark"
-            size={15}
-            color={Colors.textLight}
-          />
-        )}
-      </View>
-    </TouchableOpacity>
-  );
-
-  const presetLabels: Record<Preset, string> = {
-    "7d": "7 días",
-    "30d": "30 días",
-    month: "Este mes",
-    year: "Este año",
-  };
+  const calendarDate = pickerTarget === "from" ? from : to;
 
   return (
     <ScrollView
@@ -222,7 +233,7 @@ export default function ExportHistoryScreen() {
       contentContainerStyle={[
         styles.container,
         {
-          paddingTop: insets.top + Spacing.md,
+          paddingTop: Spacing.md,
           paddingBottom: insets.bottom + Spacing.xxl,
         },
       ]}
@@ -230,17 +241,13 @@ export default function ExportHistoryScreen() {
     >
       <View style={styles.headingBlock}>
         <View style={styles.headingIcon}>
-          <Ionicons
-            name="document-text-outline"
-            size={25}
-            color={Colors.primary}
-          />
+          <Ionicons name="document-text-outline" size={25} color={Colors.primary} />
         </View>
         <View style={styles.headingTextGroup}>
           <Text style={styles.screenTitle}>Exportar historial</Text>
           <Text style={styles.intro}>
-            Configura los filtros y genera un informe PDF con la actividad
-            de tus departamentos.
+            Configura los filtros y genera un informe PDF con la actividad de
+            tus departamentos.
           </Text>
         </View>
       </View>
@@ -248,39 +255,34 @@ export default function ExportHistoryScreen() {
       {/* PERIODO */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeading}>
-          <Ionicons
-            name="calendar-outline"
-            size={19}
-            color={Colors.primary}
-          />
+          <Ionicons name="calendar-outline" size={19} color={Colors.primary} />
           <Text style={styles.sectionTitle}>Periodo</Text>
         </View>
 
         <View style={styles.chips}>
-          {(["7d", "30d", "month", "year"] as Preset[]).map((item) => (
-            <TouchableOpacity
-              key={item}
-              onPress={() => applyPreset(item)}
-              style={[
-                styles.chip,
-                preset === item && styles.chipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  preset === item && styles.chipTextActive,
-                ]}
+          {(Object.keys(PRESET_LABELS) as Exclude<Preset, "custom">[]).map(
+            (item) => (
+              <TouchableOpacity
+                key={item}
+                onPress={() => applyPreset(item)}
+                style={[styles.chip, preset === item && styles.chipActive]}
               >
-                {presetLabels[item]}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.chipText,
+                    preset === item && styles.chipTextActive,
+                  ]}
+                >
+                  {PRESET_LABELS[item]}
+                </Text>
+              </TouchableOpacity>
+            )
+          )}
         </View>
 
         <View style={styles.dateRow}>
-          <PickerButton target="from" label="Desde" value={from} />
-          <PickerButton target="to" label="Hasta" value={to} />
+          <DateButton label="Desde" value={from} onPress={() => setPickerTarget("from")} />
+          <DateButton label="Hasta" value={to} onPress={() => setPickerTarget("to")} />
         </View>
       </View>
 
@@ -288,11 +290,7 @@ export default function ExportHistoryScreen() {
       {departments.length > 1 && (
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeading}>
-            <Ionicons
-              name="business-outline"
-              size={19}
-              color={Colors.primary}
-            />
+            <Ionicons name="business-outline" size={19} color={Colors.primary} />
             <Text style={styles.sectionTitle}>Departamento</Text>
           </View>
 
@@ -303,17 +301,9 @@ export default function ExportHistoryScreen() {
           >
             <TouchableOpacity
               onPress={() => setDepartment(undefined)}
-              style={[
-                styles.chip,
-                !department && styles.chipActive,
-              ]}
+              style={[styles.chip, !department && styles.chipActive]}
             >
-              <Text
-                style={[
-                  styles.chipText,
-                  !department && styles.chipTextActive,
-                ]}
-              >
+              <Text style={[styles.chipText, !department && styles.chipTextActive]}>
                 Todos
               </Text>
             </TouchableOpacity>
@@ -322,10 +312,7 @@ export default function ExportHistoryScreen() {
               <TouchableOpacity
                 key={item}
                 onPress={() => setDepartment(item)}
-                style={[
-                  styles.chip,
-                  department === item && styles.chipActive,
-                ]}
+                style={[styles.chip, department === item && styles.chipActive]}
               >
                 <Text
                   style={[
@@ -344,11 +331,7 @@ export default function ExportHistoryScreen() {
       {/* TIPOS DE ACTIVIDAD */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeading}>
-          <Ionicons
-            name="filter-outline"
-            size={19}
-            color={Colors.primary}
-          />
+          <Ionicons name="filter-outline" size={19} color={Colors.primary} />
           <Text style={styles.sectionTitle}>Incluir en el informe</Text>
         </View>
 
@@ -380,23 +363,16 @@ export default function ExportHistoryScreen() {
 
       {/* INFORMACIÓN */}
       <View style={styles.infoBox}>
-        <Ionicons
-          name="information-circle-outline"
-          size={21}
-          color={Colors.primary}
-        />
+        <Ionicons name="information-circle-outline" size={21} color={Colors.primary} />
         <Text style={styles.infoText}>
-          El informe solo incluirá los departamentos que tienes asignados
-          y los registros que coincidan con los filtros seleccionados.
+          El informe solo incluirá los departamentos que tienes asignados y los
+          registros que coincidan con los filtros seleccionados.
         </Text>
       </View>
 
       {/* GENERAR PDF */}
       <TouchableOpacity
-        style={[
-          styles.exportButton,
-          exporting && styles.disabled,
-        ]}
+        style={[styles.exportButton, exporting && styles.disabled]}
         disabled={exporting}
         onPress={handleExport}
         accessibilityRole="button"
@@ -405,11 +381,7 @@ export default function ExportHistoryScreen() {
           <ActivityIndicator color={Colors.textLight} />
         ) : (
           <>
-            <Ionicons
-              name="document-text-outline"
-              size={21}
-              color={Colors.textLight}
-            />
+            <Ionicons name="document-text-outline" size={21} color={Colors.textLight} />
             <Text style={styles.exportText}>Generar informe PDF</Text>
           </>
         )}
@@ -436,24 +408,17 @@ export default function ExportHistoryScreen() {
                   : "Selecciona la fecha final"}
               </Text>
               <TouchableOpacity onPress={() => setPickerTarget(null)}>
-                <Ionicons
-                  name="close"
-                  size={24}
-                  color={Colors.primaryDark}
-                />
+                <Ionicons name="close" size={24} color={Colors.primaryDark} />
               </TouchableOpacity>
             </View>
 
             <Calendar
-              current={toDateString(
-                pickerTarget === "from" ? from : to
-              )}
+              current={toDateString(calendarDate)}
               maxDate={toDateString(new Date())}
+              firstDay={1}
               onDayPress={selectDate}
               markedDates={{
-                [toDateString(
-                  pickerTarget === "from" ? from : to
-                )]: {
+                [toDateString(calendarDate)]: {
                   selected: true,
                   selectedColor: Colors.primary,
                 },
@@ -462,6 +427,9 @@ export default function ExportHistoryScreen() {
                 todayTextColor: Colors.primary,
                 arrowColor: Colors.primary,
                 selectedDayBackgroundColor: Colors.primary,
+                textDayFontFamily: Typography.body.fontFamily,
+                textMonthFontFamily: Typography.subheading.fontFamily,
+                textDayHeaderFontFamily: Typography.small.fontFamily,
               }}
             />
           </View>
@@ -472,14 +440,8 @@ export default function ExportHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.backgroundLight,
-  },
-  container: {
-    padding: Spacing.lg,
-    gap: Spacing.md,
-  },
+  screen: { flex: 1, backgroundColor: Colors.backgroundLight },
+  container: { padding: Spacing.lg, gap: Spacing.md },
   headingBlock: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -496,20 +458,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: Spacing.md,
   },
-  headingTextGroup: {
-    flex: 1,
-  },
+  headingTextGroup: { flex: 1 },
   screenTitle: {
     ...Typography.heading,
     color: Colors.primaryDark,
     fontSize: 22,
     marginBottom: 3,
   },
-  intro: {
-    ...Typography.small,
-    color: Colors.textSecondary,
-    lineHeight: 19,
-  },
+  intro: { ...Typography.small, color: Colors.textSecondary, lineHeight: 19 },
   sectionCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.radiusLarge,
@@ -540,11 +496,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  departmentChips: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    paddingBottom: 2,
-  },
+  departmentChips: { flexDirection: "row", gap: Spacing.sm, paddingBottom: 2 },
   chip: {
     borderWidth: 1,
     borderColor: Colors.border,
@@ -553,25 +505,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
-  chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  chipText: {
-    ...Typography.small,
-    color: Colors.primaryDark,
-  },
-  chipTextActive: {
-    color: Colors.textLight,
-  },
-  dateRow: {
-    flexDirection: "row",
-    gap: Spacing.md,
-  },
-  dateField: {
-    flex: 1,
-    minWidth: 0,
-  },
+  chipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  chipText: { ...Typography.small, color: Colors.primaryDark },
+  chipTextActive: { color: Colors.textLight },
+  dateRow: { flexDirection: "row", gap: Spacing.md },
+  dateField: { flex: 1, minWidth: 0 },
   fieldLabel: {
     ...Typography.small,
     color: Colors.textSecondary,
@@ -590,11 +528,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.md,
   },
-  dateText: {
-    ...Typography.small,
-    color: Colors.text,
-    flexShrink: 1,
-  },
+  dateText: { ...Typography.small, color: Colors.text, flexShrink: 1 },
   checkRow: {
     minHeight: 52,
     flexDirection: "row",
@@ -602,11 +536,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: Spacing.sm,
   },
-  checkLabelGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.md,
-  },
+  checkLabelGroup: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
   activityIcon: {
     width: 34,
     height: 34,
@@ -624,19 +554,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  checkboxChecked: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  checkText: {
-    ...Typography.body,
-    color: Colors.primaryDark,
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: Colors.border,
-    marginLeft: 46,
-  },
+  checkboxChecked: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  checkText: { ...Typography.body, color: Colors.primaryDark },
+  rowDivider: { height: 1, backgroundColor: Colors.border, marginLeft: 46 },
   infoBox: {
     flexDirection: "row",
     gap: Spacing.sm,
@@ -663,13 +583,8 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     minHeight: 54,
   },
-  disabled: {
-    opacity: 0.65,
-  },
-  exportText: {
-    ...Typography.button,
-    color: Colors.textLight,
-  },
+  disabled: { opacity: 0.65 },
+  exportText: { ...Typography.button, color: Colors.textLight },
   footerText: {
     ...Typography.small,
     color: Colors.textSecondary,

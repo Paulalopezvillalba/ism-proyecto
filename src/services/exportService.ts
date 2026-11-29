@@ -19,6 +19,7 @@ import type { Return } from "../types/return";
 import type { User } from "../types/user";
 import { Colors } from "../theme";
 import { DEPARTMENT_LABELS, TYPE_LABELS } from "../utils/labels";
+import { getPdfFontCss } from "../utils/pdfFonts";
 
 export interface ExportFilters {
   adminId: string;
@@ -36,8 +37,11 @@ export interface ExportResult {
   uri: string;
 }
 
+type Tone = "info" | "ok" | "warn" | "bad";
+type RowType = "Préstamo" | "Devolución" | "Incidencia";
+
 type ActivityRow = {
-  type: "Préstamo" | "Devolución" | "Incidencia";
+  type: RowType;
   date: Date;
   item: string;
   department: string;
@@ -45,9 +49,40 @@ type ActivityRow = {
   user: string;
   email: string;
   status: string;
+  tone: Tone;
   reference: string;
   notes: string;
 };
+
+// A4 apaisado en puntos (72 PPI), que es lo que espera expo-print
+const PAGE_WIDTH = 842;
+const PAGE_HEIGHT = 595;
+
+const TYPE_COLORS: Record<RowType, string> = {
+  Préstamo: Colors.primary,
+  Devolución: Colors.success,
+  Incidencia: Colors.warning,
+};
+
+const TONE_COLORS: Record<Tone, string> = {
+  info: Colors.primary,
+  ok: Colors.success,
+  warn: Colors.warning,
+  bad: Colors.error,
+};
+
+// ⚠️ Debe coincidir con el tipo IncidenceType de types/incidence.ts
+const INCIDENCE_LABELS: Record<Incidence["type"], string> = {
+  DAMAGE: "Daño",
+  MISUSE: "Mal uso",
+};
+
+const INCIDENCE_TONES: Record<Incidence["type"], Tone> = {
+  DAMAGE: "bad",
+  MISUSE: "warn",
+};
+
+// ---------- Utilidades ----------
 
 function dateFromFirestore(value: unknown): Date | null {
   if (value instanceof Date) return value;
@@ -71,10 +106,14 @@ function dateFromFirestore(value: unknown): Date | null {
   return null;
 }
 
-function formatDate(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
+const pad = (value: number) => String(value).padStart(2, "0");
 
-  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function formatDay(date: Date): string {
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+function formatDateTime(date: Date): string {
+  return `${formatDay(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function escapeHtml(value: string): string {
@@ -110,262 +149,343 @@ async function loadById<T>(
   );
 }
 
-function returnStatus(returnRecord: Return): string {
+function returnStatus(returnRecord: Return): { label: string; tone: Tone } {
   if (returnRecord.confirmed || returnRecord.status === "CONFIRMED") {
-    return "Confirmada";
+    return { label: "Confirmada", tone: "ok" };
   }
 
   if (returnRecord.status === "AWAITING_PHOTO") {
-    return "Foto pendiente";
+    return { label: "Foto pendiente", tone: "warn" };
   }
 
-  return "Pendiente de confirmación";
+  return { label: "Pendiente de confirmación", tone: "warn" };
 }
 
-function loanStatus(loan: Loan): string {
+function loanStatus(loan: Loan, now: Date): { label: string; tone: Tone } {
   if (loan.return_status === "CONFIRMED") {
-    return "Devuelto y confirmado";
+    return { label: "Devuelto y confirmado", tone: "ok" };
   }
 
   if (loan.return_status === "PENDING_CONFIRMATION") {
-    return "Pendiente de confirmación";
+    return { label: "Pendiente de confirmación", tone: "warn" };
   }
 
   if (loan.return_status === "AWAITING_PHOTO") {
-    return "Devolución en curso";
+    return { label: "Devolución en curso", tone: "warn" };
   }
 
-  return loan.actived === false ? "Finalizado" : "Activo";
+  if (loan.actived === false) {
+    return { label: "Finalizado", tone: "ok" };
+  }
+
+  const limit = dateFromFirestore(loan.limit_date);
+  if (limit && limit < now) {
+    return { label: "Vencido", tone: "bad" };
+  }
+
+  return { label: "Activo", tone: "info" };
 }
 
-function htmlFromRows(
-  rows: ActivityRow[],
-  filters: {
-    from: Date;
-    to: Date;
-    departmentLabel: string;
-  }
-): string {
-  const { from, to, departmentLabel } = filters;
+// ---------- Plantilla del PDF ----------
 
-  const primary = Colors.primary;
-  const primaryDark = Colors.primaryDark;
-  const background = Colors.backgroundLight;
-  const border = Colors.border;
+interface HtmlMeta {
+  from: Date;
+  to: Date;
+  departmentLabel: string;
+  adminName: string;
+  fontCss: string;
+}
+
+function htmlFromRows(rows: ActivityRow[], meta: HtmlMeta): string {
+  const { from, to, departmentLabel, adminName, fontCss } = meta;
+  const c = Colors;
 
   const loansCount = rows.filter((row) => row.type === "Préstamo").length;
   const returnsCount = rows.filter((row) => row.type === "Devolución").length;
-  const incidencesCount = rows.filter((row) => row.type === "Incidencia").length;
+  const incidenceRows = rows.filter((row) => row.type === "Incidencia");
+
+  const breakdown = Object.entries(
+    incidenceRows.reduce<Record<string, number>>((acc, row) => {
+      acc[row.status] = (acc[row.status] ?? 0) + 1;
+      return acc;
+    }, {})
+  )
+    .map(([label, count]) => `${count} ${label.toLowerCase()}`)
+    .join(" · ");
 
   const tableRows = rows
-    .map((row) => {
-      const typeColor =
-        row.type === "Préstamo"
-          ? primary
-          : row.type === "Devolución"
-            ? "#25845C"
-            : "#D97736";
-
-      return `
+    .map(
+      (row) => `
         <tr>
-          <td><span class="type" style="color:${typeColor}">${escapeHtml(row.type)}</span></td>
-          <td>${escapeHtml(formatDate(row.date))}</td>
-          <td>
-            <strong>${escapeHtml(row.item)}</strong>
-            <small>${escapeHtml(row.category)}</small>
-          </td>
+          <td><span class="pill" style="background:${TYPE_COLORS[row.type]}">${escapeHtml(row.type)}</span></td>
+          <td class="nowrap">${escapeHtml(formatDateTime(row.date))}</td>
+          <td><strong>${escapeHtml(row.item)}</strong><small>${escapeHtml(row.category)}</small></td>
           <td>${escapeHtml(row.department)}</td>
-          <td>
-            ${escapeHtml(row.user)}
-            <small>${escapeHtml(row.email)}</small>
-          </td>
-          <td>${escapeHtml(row.status)}</td>
-          <td>${escapeHtml(row.reference)}</td>
+          <td>${escapeHtml(row.user)}<small>${escapeHtml(row.email)}</small></td>
+          <td><span class="dot" style="background:${TONE_COLORS[row.tone]}"></span>${escapeHtml(row.status)}</td>
+          <td class="ref">${escapeHtml(row.reference)}</td>
           <td>${escapeHtml(row.notes || "—")}</td>
-        </tr>
-      `;
-    })
+        </tr>`
+    )
     .join("");
 
-  const period = `${formatDate(from)} - ${formatDate(to)}`;
+  const period = `${formatDay(from)} – ${formatDay(to)}`;
+  const generated = formatDateTime(new Date());
 
-  return `
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="UTF-8" />
-      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <style>
-        @page {
-          size: A4 landscape;
-          margin: 14mm 12mm;
-        }
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    ${fontCss}
 
-        * { box-sizing: border-box; }
+    @page { size: ${PAGE_WIDTH}px ${PAGE_HEIGHT}px; margin: 22px 34px; }
 
-        body {
-          font-family: Arial, Helvetica, sans-serif;
-          color: #263445;
-          background: #ffffff;
-          margin: 0;
-          font-size: 10px;
-        }
+    * { box-sizing: border-box; }
 
-        .header {
-          background: ${primaryDark};
-          color: #ffffff;
-          padding: 22px 26px;
-          border-radius: 9px;
-          margin-bottom: 20px;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-        }
+    html, body { margin: 0; padding: 0; }
 
-        .brand {
-          font-size: 25px;
-          font-weight: 800;
-          letter-spacing: 1px;
-          margin-bottom: 5px;
-        }
+    body {
+      font-family: "Nunito Sans", Arial, Helvetica, sans-serif;
+      font-weight: 400;
+      font-size: 10px;
+      line-height: 1.35;
+      color: ${c.text};
+      background: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
 
-        .subtitle { font-size: 11px; opacity: 0.85; }
-        .report-title { margin-top: 20px; font-size: 19px; font-weight: bold; }
-        .report-description { margin-top: 5px; font-size: 10px; opacity: 0.85; }
+    /* ---------- Cabecera ---------- */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 16px;
+    }
+    .logo {
+      font-family: "Fraunces", Georgia, "Times New Roman", serif;
+      font-weight: 900;
+      font-size: 44px;
+      line-height: 1;
+      color: ${c.primary};
+    }
+    .report-head { text-align: right; }
+    .report-kicker {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: ${c.primary};
+    }
+    .report-title {
+      margin-top: 2px;
+      font-size: 19px;
+      font-weight: 800;
+      color: ${c.primaryDark};
+    }
+    .report-meta {
+      margin-top: 3px;
+      font-size: 9px;
+      color: ${c.textSecondary};
+    }
+    .band {
+      display: flex;
+      height: 5px;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .band-main { flex: 1; background: ${c.primary}; }
+    .band-accent { width: 120px; background: ${c.background}; }
 
-        .info-grid { display: flex; gap: 12px; margin-bottom: 18px; }
+    /* ---------- Tarjetas de información ---------- */
+    .cards { display: flex; gap: 10px; margin-bottom: 16px; }
+    .card {
+      flex: 1;
+      background: ${c.backgroundLight};
+      border: 1px solid ${c.border};
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .card-label {
+      margin-bottom: 4px;
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: ${c.textSecondary};
+    }
+    .card-value { font-size: 13px; font-weight: 800; color: ${c.primaryDark}; }
 
-        .info-card {
-          flex: 1;
-          background: ${background};
-          border: 1px solid ${border};
-          border-radius: 7px;
-          padding: 12px;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-        }
+    /* ---------- Resumen ---------- */
+    .section-title {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 800;
+      color: ${c.primaryDark};
+    }
+    .summary {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .summary.with-breakdown {
+      margin-bottom: 8px;
+    }
+    .summary-card {
+      flex: 1;
+      background: #ffffff;
+      border: 1px solid ${c.border};
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+    .summary-number { font-size: 24px; font-weight: 800; line-height: 1.1; }
+    .summary-label { margin-top: 2px; font-size: 9px; color: ${c.textSecondary}; }
+    .breakdown {
+      margin: 0 0 16px;
+      font-size: 9px;
+      color: ${c.textSecondary};
+    }
+    .breakdown strong { color: ${c.primaryDark}; }
 
-        .info-label {
-          color: #788493;
-          font-size: 9px;
-          text-transform: uppercase;
-          margin-bottom: 6px;
-        }
+    /* ---------- Tabla ---------- */
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    thead { display: table-header-group; }
+    th {
+      background: ${c.primary};
+      color: ${c.textLight};
+      text-align: center;
+      padding: 8px 6px;
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    th:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+    th:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+    td {
+      padding: 5px 6px;
+      border-bottom: 1px solid ${c.border};
+      vertical-align: middle;
+      text-align: center;
+      font-size: 9px;
+      overflow-wrap: anywhere;
+    }
+    tr { page-break-inside: avoid; }
+    tbody tr:nth-child(even) td { background: ${c.backgroundLight}; }
+    td strong { font-weight: 700; color: ${c.primaryDark}; }
+    small {
+      display: block;
+      margin-top: 2px;
+      font-size: 7.5px;
+      color: ${c.textSecondary};
+    }
+    .nowrap { white-space: nowrap; }
+    .ref { font-size: 8px; color: ${c.textSecondary}; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 50px;
+      color: ${c.textLight};
+      font-size: 8px;
+      font-weight: 800;
+    }
+    .dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-right: 4px;
+      border-radius: 3px;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">Trady</div>
+    <div class="report-head">
+      <div class="report-kicker">Informe de actividad</div>
+      <div class="report-title">Préstamos, devoluciones e incidencias</div>
+      <div class="report-meta">Generado el ${escapeHtml(generated)}</div>
+    </div>
+  </div>
+  <div class="band"><div class="band-main"></div><div class="band-accent"></div></div>
 
-        .info-value { font-size: 13px; font-weight: bold; color: ${primaryDark}; }
-        .summary-title { font-size: 13px; font-weight: bold; color: ${primaryDark}; margin-bottom: 10px; }
-        .summary { display: flex; gap: 12px; margin-bottom: 22px; }
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">Periodo</div>
+      <div class="card-value">${escapeHtml(period)}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Departamento</div>
+      <div class="card-value">${escapeHtml(departmentLabel)}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Generado por</div>
+      <div class="card-value">${escapeHtml(adminName)}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Total de registros</div>
+      <div class="card-value">${rows.length}</div>
+    </div>
+  </div>
 
-        .summary-card {
-          flex: 1;
-          border: 1px solid ${border};
-          border-radius: 7px;
-          padding: 12px;
-        }
+  <div class="section-title">Resumen de actividad</div>
+  <div class="${breakdown ? "summary with-breakdown" : "summary"}">
+    <div class="summary-card">
+      <div class="summary-number" style="color:${TYPE_COLORS["Préstamo"]}">${loansCount}</div>
+      <div class="summary-label">Préstamos</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-number" style="color:${TYPE_COLORS["Devolución"]}">${returnsCount}</div>
+      <div class="summary-label">Devoluciones</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-number" style="color:${TYPE_COLORS["Incidencia"]}">${incidenceRows.length}</div>
+      <div class="summary-label">Incidencias</div>
+    </div>
+  </div>
+  ${breakdown ? `<div class="breakdown"><strong>Incidencias por tipo:</strong> ${escapeHtml(breakdown)}</div>` : ""}
 
-        .summary-number { font-size: 21px; font-weight: bold; color: ${primary}; }
-        .summary-label { color: #788493; font-size: 9px; margin-top: 4px; }
-        .table-title { font-size: 14px; color: ${primaryDark}; font-weight: bold; margin-bottom: 10px; }
-        table { width: 100%; border-collapse: collapse; table-layout: auto; }
-        thead { display: table-header-group; }
+  <div class="section-title">Detalle de los registros</div>
+  <table>
+    <colgroup>
+      <col style="width:8%" />
+      <col style="width:11%" />
+      <col style="width:17%" />
+      <col style="width:9%" />
+      <col style="width:17%" />
+      <col style="width:13%" />
+      <col style="width:8%" />
+      <col style="width:17%" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th>Tipo</th>
+        <th>Fecha</th>
+        <th>Artículo</th>
+        <th>Departamento</th>
+        <th>Usuario</th>
+        <th>Estado</th>
+        <th>Referencia</th>
+        <th>Notas</th>
+      </tr>
+    </thead>
+    <tbody>${tableRows}</tbody>
+  </table>
 
-        th {
-          background: ${primary};
-          color: #ffffff;
-          text-align: left;
-          padding: 9px 6px;
-          font-size: 8px;
-          -webkit-print-color-adjust: exact;
-          print-color-adjust: exact;
-        }
-
-        td {
-          padding: 8px 6px;
-          border-bottom: 1px solid ${border};
-          vertical-align: top;
-          font-size: 8px;
-          overflow-wrap: anywhere;
-        }
-
-        tr { page-break-inside: avoid; }
-        tbody tr:nth-child(even) { background: ${background}; }
-        small { display: block; margin-top: 3px; color: #788493; font-size: 7px; }
-        .type { font-weight: bold; }
-
-        .footer {
-          margin-top: 20px;
-          padding-top: 10px;
-          border-top: 1px solid ${border};
-          color: #8993A0;
-          font-size: 8px;
-          text-align: center;
-        }
-      </style>
-    </head>
-    <body>
-      <div class="header">
-        <div class="brand">TRADY</div>
-        <div class="subtitle">Sistema de gestión de material</div>
-        <div class="report-title">Informe de actividad</div>
-        <div class="report-description">
-          Historial de préstamos, devoluciones e incidencias
-        </div>
-      </div>
-
-      <div class="info-grid">
-        <div class="info-card">
-          <div class="info-label">Periodo</div>
-          <div class="info-value">${escapeHtml(period)}</div>
-        </div>
-        <div class="info-card">
-          <div class="info-label">Departamento</div>
-          <div class="info-value">${escapeHtml(departmentLabel)}</div>
-        </div>
-        <div class="info-card">
-          <div class="info-label">Total de registros</div>
-          <div class="info-value">${rows.length}</div>
-        </div>
-      </div>
-
-      <div class="summary-title">Resumen de actividad</div>
-      <div class="summary">
-        <div class="summary-card">
-          <div class="summary-number">${loansCount}</div>
-          <div class="summary-label">Préstamos</div>
-        </div>
-        <div class="summary-card">
-          <div class="summary-number">${returnsCount}</div>
-          <div class="summary-label">Devoluciones</div>
-        </div>
-        <div class="summary-card">
-          <div class="summary-number">${incidencesCount}</div>
-          <div class="summary-label">Incidencias</div>
-        </div>
-      </div>
-
-      <div class="table-title">Detalle de los registros</div>
-      <table>
-        <thead>
-          <tr>
-            <th>Tipo</th>
-            <th>Fecha</th>
-            <th>Artículo</th>
-            <th>Departamento</th>
-            <th>Usuario</th>
-            <th>Estado</th>
-            <th>Referencia</th>
-            <th>Notas</th>
-          </tr>
-        </thead>
-        <tbody>${tableRows}</tbody>
-      </table>
-
-      <div class="footer">
-        TRADY · Informe generado automáticamente · ${escapeHtml(formatDate(new Date()))}
-      </div>
-    </body>
-    </html>
-  `;
+</body>
+</html>`;
 }
+
+// ---------- Generación ----------
 
 /**
  * Genera un informe PDF en la caché del dispositivo.
@@ -397,8 +517,11 @@ export async function createHistoryExport(
     throw new Error("Solo los administradores pueden exportar el historial.");
   }
 
-  const permittedDepartments =
-    (adminSnapshot.data() as Admin).departments ?? [];
+  const adminProfile = adminSnapshot.data() as Admin;
+  const permittedDepartments = adminProfile.departments ?? [];
+  const adminName =
+    `${adminProfile.name ?? ""} ${adminProfile.lastname ?? ""}`.trim() ||
+    "Administrador";
 
   if (!permittedDepartments.length) {
     throw new Error("No tienes departamentos asignados.");
@@ -498,7 +621,10 @@ export async function createHistoryExport(
     : permittedDepartments;
 
   const rows: ActivityRow[] = [];
+  const now = new Date();
 
+  // Si el artículo se ha eliminado no se conoce su departamento, así que
+  // esos registros no se pueden asignar a ningún admin y no se incluyen.
   const detailsFor = (
     itemId: string | undefined,
     userId: string | undefined
@@ -527,6 +653,7 @@ export async function createHistoryExport(
       if (!date || !details) continue;
 
       const limit = dateFromFirestore(loan.limit_date);
+      const status = loanStatus(loan, now);
 
       rows.push({
         type: "Préstamo",
@@ -536,9 +663,10 @@ export async function createHistoryExport(
         category: TYPE_LABELS[details.item.type],
         user: details.userName,
         email: details.email,
-        status: loanStatus(loan),
+        status: status.label,
+        tone: status.tone,
         reference: `LN-${loan.id.slice(0, 8)}`,
-        notes: limit ? `Fecha límite: ${formatDate(limit)}` : "",
+        notes: limit ? `Fecha límite: ${formatDay(limit)}` : "",
       });
     }
   }
@@ -554,6 +682,8 @@ export async function createHistoryExport(
 
       if (!date || !details) continue;
 
+      const status = returnStatus(returnRecord);
+
       rows.push({
         type: "Devolución",
         date,
@@ -562,9 +692,10 @@ export async function createHistoryExport(
         category: TYPE_LABELS[details.item.type],
         user: details.userName,
         email: details.email,
-        status: returnStatus(returnRecord),
+        status: status.label,
+        tone: status.tone,
         reference: `DV-${returnRecord.id.slice(0, 8)}`,
-        notes: "",
+        notes: returnRecord.photo ? "Con foto del estado" : "Sin foto",
       });
     }
   }
@@ -592,7 +723,8 @@ export async function createHistoryExport(
         category: TYPE_LABELS[details.item.type],
         user: details.userName,
         email: details.email,
-        status: incidence.type === "DAMAGE" ? "Daño" : "Mal uso",
+        status: INCIDENCE_LABELS[incidence.type] ?? "Incidencia",
+        tone: INCIDENCE_TONES[incidence.type] ?? "warn",
         reference: `INC-${incidence.id.slice(0, 8)}`,
         notes: incidence.description.trim(),
       });
@@ -611,17 +743,29 @@ export async function createHistoryExport(
     ? DEPARTMENT_LABELS[department]
     : selectedDepartments.map((item) => DEPARTMENT_LABELS[item]).join(", ");
 
-  const filename = `trady-historial-${new Date()
-    .toISOString()
-    .replace(/[:.]/g, "-")}.pdf`;
+  const stamp = new Date();
+  const filename = `trady-informe-${stamp.getFullYear()}-${pad(
+    stamp.getMonth() + 1
+  )}-${pad(stamp.getDate())}-${pad(stamp.getHours())}${pad(
+    stamp.getMinutes()
+  )}${pad(stamp.getSeconds())}.pdf`;
+
+  const fontCss = await getPdfFontCss();
 
   const html = htmlFromRows(rows, {
     from,
     to,
     departmentLabel,
+    adminName,
+    fontCss,
   });
 
-  const pdf = await Print.printToFileAsync({ html });
+  const pdf = await Print.printToFileAsync({
+    html,
+    width: PAGE_WIDTH,
+    height: PAGE_HEIGHT,
+    margins: { left: 34, right: 34, top: 22, bottom: 22 },
+  });
 
   // Copia el PDF generado con un nombre reconocible para compartirlo.
   const generatedFile = new File(pdf.uri);
@@ -644,7 +788,7 @@ export async function shareHistoryExport(uri: string): Promise<void> {
 
   await Sharing.shareAsync(uri, {
     mimeType: "application/pdf",
-    dialogTitle: "Compartir historial de Trady",
+    dialogTitle: "Compartir informe de Trady",
     UTI: "com.adobe.pdf",
   });
 }
