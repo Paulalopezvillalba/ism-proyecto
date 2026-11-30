@@ -104,18 +104,21 @@ function CheckRow({
   label,
   onPress,
   icon,
+  disabled,
 }: {
   checked: boolean;
   label: string;
   onPress: () => void;
   icon: React.ComponentProps<typeof Ionicons>["name"];
+  disabled?: boolean;
 }) {
   return (
     <TouchableOpacity
-      style={styles.checkRow}
+      style={[styles.checkRow, disabled && styles.checkRowDisabled]}
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
     >
       <View style={styles.checkLabelGroup}>
         <View style={styles.activityIcon}>
@@ -209,11 +212,6 @@ export default function ExportHistoryScreen() {
       });
 
       await shareHistoryExport(result.uri);
-
-      Alert.alert(
-        "Informe generado",
-        `Se han incluido ${result.rowCount} registros en ${result.filename}.`
-      );
     } catch (error: unknown) {
       console.warn("No se pudo exportar el historial:", error);
       Alert.alert(
@@ -233,6 +231,8 @@ export default function ExportHistoryScreen() {
       contentContainerStyle={[
         styles.container,
         {
+          // El header nativo ya reserva el notch. Aquí solo hace falta
+          // un pequeño margen para que respire el contenido.
           paddingTop: Spacing.md,
           paddingBottom: insets.bottom + Spacing.xxl,
         },
@@ -241,7 +241,7 @@ export default function ExportHistoryScreen() {
     >
       <View style={styles.headingBlock}>
         <View style={styles.headingIcon}>
-          <Ionicons name="document-text-outline" size={25} color={Colors.primary} />
+          <Ionicons name="document-text-outline" size={22} color={Colors.primary} />
         </View>
         <View style={styles.headingTextGroup}>
           <Text style={styles.screenTitle}>Exportar historial</Text>
@@ -441,31 +441,32 @@ export default function ExportHistoryScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: Colors.backgroundLight },
-  container: { padding: Spacing.lg, gap: Spacing.md },
+  // gap reducido de 16 a 12 para que las secciones respiren menos
+  container: { paddingHorizontal: Spacing.lg, gap: Spacing.sm + 4 },
   headingBlock: {
     flexDirection: "row",
     alignItems: "flex-start",
-    marginBottom: Spacing.xs,
+    marginBottom: 0,
   },
   headingIcon: {
-    width: 48,
-    height: 48,
+    width: 40,
+    height: 40,
     borderRadius: Spacing.radiusMedium,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
     justifyContent: "center",
     alignItems: "center",
-    marginRight: Spacing.md,
+    marginRight: Spacing.sm,
   },
   headingTextGroup: { flex: 1 },
   screenTitle: {
     ...Typography.heading,
     color: Colors.primaryDark,
-    fontSize: 22,
-    marginBottom: 3,
+    fontSize: 20,
+    marginBottom: 2,
   },
-  intro: { ...Typography.small, color: Colors.textSecondary, lineHeight: 19 },
+  intro: { ...Typography.small, color: Colors.textSecondary, lineHeight: 18 },
   sectionCard: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.radiusLarge,
@@ -536,7 +537,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: Spacing.sm,
   },
-  checkLabelGroup: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
+  checkRowDisabled: { opacity: 0.45 },
+  checkLabelGroup: { flexDirection: "row", alignItems: "center", gap: Spacing.md, flex: 1 },
   activityIcon: {
     width: 34,
     height: 34,
@@ -555,7 +557,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   checkboxChecked: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  checkText: { ...Typography.body, color: Colors.primaryDark },
+  checkText: { ...Typography.body, color: Colors.primaryDark, flexShrink: 1 },
   rowDivider: { height: 1, backgroundColor: Colors.border, marginLeft: 46 },
   infoBox: {
     flexDirection: "row",
