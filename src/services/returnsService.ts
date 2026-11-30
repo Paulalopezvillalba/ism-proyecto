@@ -7,6 +7,7 @@ import type { Loan } from "../types/loan";
 import type { Item } from "../types/item";
 import type { Return } from "../types/return";
 import type { User } from "../types/user";
+import { isReturnConfirmed } from "../utils/returns";
 import { MAX_RETURN_PHOTOS, MAX_RETURN_PHOTO_DATA_URI_LENGTH } from "./photoService";
 import { getLoanReturnDeadline } from "./loansService";
 
@@ -122,9 +123,8 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
     const item = itemSnap.data() as Item;
     const returnData = {
       id_loan: loanId, id_item: loan.id_item, id_user: userId, department: item.department,
-      date: Timestamp.fromDate(now), confirmed: false, status: "PENDING_CONFIRMATION",
+      date: Timestamp.fromDate(now), status: "PENDING_CONFIRMATION",
       photos,
-      photo_uploaded_at: Timestamp.fromDate(now),
       confirmation_deadline: Timestamp.fromDate(returnDeadline), penalty_applied: false, id_admin: null,
     };
     if (legacyPhotoDraft) tx.update(returnRef, returnData);
@@ -150,7 +150,7 @@ export async function applyExpiredReturnPenaltiesForUser(userId: string, loans: 
   const now = Date.now();
   for (const loan of loans) {
     const deadline = toDate(loan.return_deadline);
-    if (loan.id_user !== userId || loan.return_status !== "PENDING_CONFIRMATION" || loan.return_penalty_applied || !deadline || now <= deadline.getTime()) continue;
+    if (loan.id_user !== userId || loan.return_status !== "PENDING_CONFIRMATION" || !deadline || now <= deadline.getTime()) continue;
     await runTransaction(db, async (tx) => {
       const loanRef = doc(db, "loans", loan.id);
       const userRef = doc(db, "users", userId);
@@ -158,14 +158,14 @@ export async function applyExpiredReturnPenaltiesForUser(userId: string, loans: 
       if (!loanSnap.exists()) return;
       const currentLoan = loanSnap.data() as Loan;
       const currentDeadline = toDate(currentLoan.return_deadline);
-      if (currentLoan.return_penalty_applied || currentLoan.return_status !== "PENDING_CONFIRMATION" || !currentDeadline || now <= currentDeadline.getTime()) return;
+      if (currentLoan.return_status !== "PENDING_CONFIRMATION" || !currentDeadline || now <= currentDeadline.getTime()) return;
       if (!currentLoan.return_id) return;
       const returnRef = doc(db, "returns", currentLoan.return_id);
       const returnSnap = await tx.get(returnRef);
       if (!returnSnap.exists()) return;
       const currentReturn = returnSnap.data() as Return;
       const returnDeadline = toDate(currentReturn.confirmation_deadline);
-      if (currentReturn.confirmed || currentReturn.penalty_applied || !returnDeadline || now <= returnDeadline.getTime()) return;
+      if (isReturnConfirmed(currentReturn) || currentReturn.penalty_applied || !returnDeadline || now <= returnDeadline.getTime()) return;
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return;
       const punishment = Number(userSnap.data().punishment ?? 0) + 1;
@@ -174,7 +174,6 @@ export async function applyExpiredReturnPenaltiesForUser(userId: string, loans: 
         blocked: punishment >= PENALTY_BLOCK_THRESHOLD,
         last_penalty_return_id: currentLoan.return_id,
       });
-      tx.update(loanRef, { return_penalty_applied: true });
       tx.update(returnRef, { penalty_applied: true, penalty_applied_at: Timestamp.fromDate(new Date(now)) });
     });
   }
@@ -184,28 +183,23 @@ export async function applyExpiredReturnPenalties(returns: Return[]): Promise<vo
   const now = Date.now();
   for (const record of returns) {
     const deadline = toDate(record.confirmation_deadline);
-    if (record.confirmed || record.penalty_applied || record.status === "AWAITING_PHOTO" || !deadline || now <= deadline.getTime()) continue;
+    if (isReturnConfirmed(record) || record.penalty_applied || record.status === "AWAITING_PHOTO" || !deadline || now <= deadline.getTime()) continue;
     await runTransaction(db, async (tx) => {
       const returnRef = doc(db, "returns", record.id);
       const fresh = await tx.get(returnRef);
       if (!fresh.exists()) return;
       const current = fresh.data() as Return;
       const freshDeadline = toDate(current.confirmation_deadline);
-      if (current.confirmed || current.penalty_applied || !freshDeadline || now <= freshDeadline.getTime()) return;
+      if (isReturnConfirmed(current) || current.penalty_applied || !freshDeadline || now <= freshDeadline.getTime()) return;
       if (!current.id_user) return;
       const loanRef = doc(db, "loans", current.id_loan);
       const loanSnap = await tx.get(loanRef);
       if (!loanSnap.exists()) return;
-      if ((loanSnap.data() as Loan).return_penalty_applied) {
-        tx.update(returnRef, { penalty_applied: true });
-        return;
-      }
       const userRef = doc(db, "users", current.id_user);
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return;
       const punishment = Number(userSnap.data().punishment ?? 0) + 1;
       tx.update(userRef, { punishment, blocked: punishment >= PENALTY_BLOCK_THRESHOLD });
-      tx.update(loanRef, { return_penalty_applied: true });
       tx.update(returnRef, { penalty_applied: true, penalty_applied_at: Timestamp.fromDate(new Date(now)) });
     });
   }
@@ -244,7 +238,7 @@ export async function getReturnsOverview(adminId: string): Promise<ReturnsOvervi
   const loansToReturn = (await Promise.all(loans.filter((loan) => loan.actived !== false && !returnedLoanIds.has(loan.id)).map(getLoanDetails)))
     .filter((entry): entry is LoanReturnDetails => !!entry && departments.includes(entry.item.department));
   const grouped = await Promise.all([false, true].map(async (confirmed) => {
-    const entries = await Promise.all(returns.filter((entry) => entry.confirmed === confirmed && (confirmed || entry.status !== "AWAITING_PHOTO")).map(async (returnRecord) => {
+    const entries = await Promise.all(returns.filter((entry) => isReturnConfirmed(entry) === confirmed && (confirmed || entry.status !== "AWAITING_PHOTO")).map(async (returnRecord) => {
       const loan = byLoanId.get(returnRecord.id_loan);
       if (!loan) return null;
       const details = await getLoanDetails(loan);
@@ -276,12 +270,12 @@ export async function confirmReturn(returnRecord: Return, adminId: string): Prom
   const itemSnap = await getDoc(itemRef);
   if (!itemSnap.exists() || !departments.includes((itemSnap.data() as Item).department)) throw new Error("El artículo no pertenece a uno de tus departamentos.");
   const freshReturn = await getDoc(doc(db, "returns", returnRecord.id));
-  if (!freshReturn.exists() || (freshReturn.data() as Return).confirmed) throw new Error("La devolución ya fue confirmada o ya no existe.");
+  if (!freshReturn.exists() || isReturnConfirmed({ ...(freshReturn.data() as Omit<Return, "id">), id: freshReturn.id })) throw new Error("La devolución ya fue confirmada o ya no existe.");
   const current = freshReturn.data() as Return;
   if (current.status === "AWAITING_PHOTO") throw new Error("La devolución todavía no tiene fotos.");
   await applyExpiredReturnPenalties([{ ...current, id: returnRecord.id }]);
   const batch = writeBatch(db);
-  batch.update(doc(db, "returns", returnRecord.id), { confirmed: true, status: "CONFIRMED", id_admin: adminId, confirmed_at: Timestamp.now() });
+  batch.update(doc(db, "returns", returnRecord.id), { status: "CONFIRMED", id_admin: adminId, confirmed_at: Timestamp.now() });
   batch.update(doc(db, "loans", returnRecord.id_loan), { actived: false, return_status: "CONFIRMED" });
   batch.update(doc(db, "users", loan.id_user), { loaned_items: arrayRemove(loan.id_item) });
   batch.update(itemRef, { state: "AVAILABLE" });

@@ -176,7 +176,6 @@ export default function ReturnsScreen() {
                   <InfoRow label="ID usuario" value={entry.loan.id_user} />
                   <InfoRow label="ID préstamo" value={entry.loan.id} />
                   <InfoRow label="Solicitud creada" value={formatDate(entry.returnRecord.date)} />
-                  {entry.returnRecord.photo_uploaded_at && <InfoRow label="Fotos adjuntadas" value={formatDate(entry.returnRecord.photo_uploaded_at)} />}
                   {entry.returnRecord.penalty_applied && <Text style={styles.overdue}>Penalización aplicada por superar el plazo.</Text>}
                   {filter === "history" && <InfoRow label="Confirmó" value={entry.returnRecord.id_admin ?? "No registrado"} />}
                 </View>

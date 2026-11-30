@@ -16,6 +16,7 @@ import type { Incidence } from "../types/incidence";
 import type { Item, ItemDepartment } from "../types/item";
 import type { Loan } from "../types/loan";
 import type { Return } from "../types/return";
+import { isReturnConfirmed } from "../utils/returns";
 import type { User } from "../types/user";
 import { Colors } from "../theme";
 import { DEPARTMENT_LABELS, TYPE_LABELS } from "../utils/labels";
@@ -150,7 +151,7 @@ async function loadById<T>(
 }
 
 function returnStatus(returnRecord: Return): { label: string; tone: Tone } {
-  if (returnRecord.confirmed || returnRecord.status === "CONFIRMED") {
+  if (isReturnConfirmed(returnRecord)) {
     return { label: "Confirmada", tone: "ok" };
   }
 

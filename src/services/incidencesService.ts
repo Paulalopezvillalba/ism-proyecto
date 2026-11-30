@@ -9,6 +9,7 @@ import type { Loan } from "../types/loan";
 import type { Return } from "../types/return";
 import type { User } from "../types/user";
 import { applyExpiredReturnPenalties } from "./returnsService";
+import { isReturnConfirmed } from "../utils/returns";
 
 const BLOCK_THRESHOLD = 3;
 
@@ -24,7 +25,7 @@ export interface CreateIncidenceParams {
  * Crea una incidencia sobre una devolución pendiente.
  * Efectos secundarios (en un solo batch atómico):
  *  - Crea el documento en "incidences".
- *  - Marca la devolución como confirmed: true.
+ *  - Cambia el estado de la devolución a CONFIRMED.
  *  - Devuelve el artículo a AVAILABLE.
  *  - Si applyPunishment: suma 1 al punishment del alumno y recalcula blocked.
  */
@@ -58,7 +59,7 @@ export async function createIncidence(
     ...(returnSnap.data() as Omit<Return, "id">),
     id: returnSnap.id,
   };
-  if (returnRecord.confirmed) {
+  if (isReturnConfirmed(returnRecord)) {
     throw new Error("La devolución ya fue confirmada.");
   }
   if (returnRecord.status === "AWAITING_PHOTO") {
@@ -124,7 +125,6 @@ export async function createIncidence(
   });
 
   batch.update(doc(db, "returns", returnId), {
-    confirmed: true,
     status: "CONFIRMED",
     id_admin: adminId,
     confirmed_at: new Date().toISOString(),
