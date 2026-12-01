@@ -4,7 +4,7 @@ import { db } from "../../firebase";
 import type { Loan } from "../types/loan";
 import type { User } from "../types/user";
 import type { Notification } from "../types/notification";
-import { applyExpiredReturnPenaltiesForUser, getReturnsOverview } from "./returnsService";
+import { applyExpiredLoanPenalties, getReturnsOverview } from "./returnsService";
 import { getLoanReturnDeadline } from "./loansService";
 
 const HOURS_BEFORE_DUE_REMINDER = 24;
@@ -102,7 +102,7 @@ export async function getUserNotifications(
     )
     .filter(hasValidLoanData);
 
-  await applyExpiredReturnPenaltiesForUser(userId, userLoans);
+  await applyExpiredLoanPenalties(userLoans);
   const loans = userLoans.filter((loan) => loan.actived !== false);
 
   const now = new Date();
@@ -214,7 +214,7 @@ export async function getAdminNotifications(
     const returnDeadline = getLoanReturnDeadline(limitDate);
 
     if (now > returnDeadline) {
-      const daysLate = Math.ceil(Math.abs(hoursUntilDeadline) / 24);
+      const daysLate = Math.ceil((now.getTime() - returnDeadline.getTime()) / (24 * HOUR_IN_MS));
 
       notifications.push({
         id: `admin-overdue-${entry.loan.id}`,
@@ -222,7 +222,7 @@ export async function getAdminNotifications(
         title: "Préstamo vencido",
         message: `«${entry.item.name}» debía devolverse el ${formatDate(
           entry.loan.limit_date
-        )}. El margen acabó el ${formatDate(returnDeadline)}. Usuario: ${entry.userEmail}. Retraso: ${plural(
+        )}. El margen sin penalización acabó el ${formatDate(returnDeadline)}. Usuario: ${entry.userEmail}. Retraso: ${plural(
           daysLate,
           "día",
           "días"

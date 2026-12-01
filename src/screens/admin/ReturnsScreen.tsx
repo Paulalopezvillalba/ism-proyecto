@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../context/AuthContext";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { confirmReturn, getReturnsOverview, type PendingReturnDetails, type ReturnsOverview } from "../../services/returnsService";
+import { getLoanReturnDeadline } from "../../services/loansService";
 import { DEPARTMENT_LABELS } from "../../utils/labels";
 import { Colors, Spacing, Typography } from "../../theme";
 
@@ -156,7 +157,7 @@ export default function ReturnsScreen() {
                 <InfoRow label="Usuario" value={entry.userEmail} />
                 <InfoRow label="Inicio del préstamo" value={formatDate(entry.loan.start_date)} />
                 <InfoRow label="Límite del préstamo" value={formatDate(entry.loan.limit_date)} />
-                <InfoRow label="Entregar en el local" value={formatDate(entry.returnRecord.confirmation_deadline)} />
+                <InfoRow label="Fin del margen sin penalización" value={formatDate(getLoanReturnDeadline(entry.loan.limit_date.toDate()))} />
               </View>
 
               <TouchableOpacity
@@ -172,11 +173,11 @@ export default function ReturnsScreen() {
               {expanded && (
                 <View style={styles.details}>
                   <InfoRow label="ID devolución" value={entry.returnRecord.id} />
-                  <InfoRow label="ID artículo" value={entry.returnRecord.id_item ?? entry.item.id} />
+                  <InfoRow label="ID artículo" value={entry.item.id} />
                   <InfoRow label="ID usuario" value={entry.loan.id_user} />
                   <InfoRow label="ID préstamo" value={entry.loan.id} />
-                  <InfoRow label="Solicitud creada" value={formatDate(entry.returnRecord.date)} />
-                  {entry.returnRecord.penalty_applied && <Text style={styles.overdue}>Penalización aplicada por superar el plazo.</Text>}
+                  <InfoRow label="Devolución registrada" value={formatDate(entry.returnRecord.date)} />
+                  {entry.loan.late_penalty_applied && <Text style={styles.overdue}>Penalización aplicada por superar el plazo.</Text>}
                   {filter === "history" && <InfoRow label="Confirmó" value={entry.returnRecord.id_admin ?? "No registrado"} />}
                 </View>
               )}
@@ -191,7 +192,7 @@ export default function ReturnsScreen() {
                   </TouchableOpacity>
                 </View>
               ) : (
-                <Text style={styles.confirmed}>Confirmada · {formatDate(entry.returnRecord.confirmed_at ?? entry.returnRecord.date)}</Text>
+                <Text style={styles.confirmed}>Devolución registrada · {formatDate(entry.returnRecord.date)}</Text>
               )}
             </View>
           );

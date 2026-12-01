@@ -28,12 +28,9 @@ export function getLoanStatus(
       return { status: "RETURN_AWAITING_PHOTO", detail: "Añade la foto para completar la devolución" };
     }
     if (loan.return_status === "PENDING_CONFIRMATION") {
-      const deadline = loan.return_deadline?.toDate();
       return {
         status: "RETURN_PENDING_CONFIRMATION",
-        detail: deadline
-          ? `Pendiente de confirmación. Entrégalo en el local hasta el ${formatDate(deadline)} inclusive.`
-          : "Pendiente de confirmación del administrador",
+        detail: "Pendiente de confirmación del administrador",
       };
     }
     return { status: "RETURNED", detail: "Devuelto" };

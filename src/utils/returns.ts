@@ -1,7 +1,8 @@
 import type { Return } from "../types/return";
 
-/** Reads legacy `confirmed` values while using `status` as the sole current field. */
+/** Reads the current boolean and falls back to legacy status values during migration. */
 export function isReturnConfirmed(record: Return): boolean {
-  if (record.status) return record.status === "CONFIRMED";
-  return (record as Return & { confirmed?: boolean }).confirmed === true;
+  const legacyStatus = (record as Return & { status?: string }).status;
+  if (legacyStatus) return legacyStatus === "CONFIRMED";
+  return record.confirmed === true;
 }

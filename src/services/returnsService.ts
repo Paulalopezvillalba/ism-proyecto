@@ -1,5 +1,5 @@
 import {
-  arrayRemove, collection, doc, getDoc, getDocs, runTransaction, Timestamp, writeBatch,
+  arrayRemove, collection, deleteField, doc, getDoc, getDocs, runTransaction, serverTimestamp, writeBatch,
 } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { Admin } from "../types/admin";
@@ -47,7 +47,8 @@ function loanReturnDeadline(loan: Loan): Date | null {
 
 function photosOf(record: Return): string[] {
   if (Array.isArray(record.photos)) return record.photos.filter((photo) => typeof photo === "string");
-  return record.photo ? [record.photo] : [];
+  const legacyPhoto = (record as Return & { photo?: unknown }).photo;
+  return typeof legacyPhoto === "string" ? [legacyPhoto] : [];
 }
 
 export async function getUserReturnEligibility(loanId: string, userId: string): Promise<UserReturnEligibility> {
@@ -73,8 +74,6 @@ export async function beginUserReturn(loanId: string, userId: string, scannedIte
     if (loan.id_user !== userId) throw new Error("Este préstamo no te pertenece.");
     if (loan.actived === false) throw new Error("Este préstamo ya tiene una devolución pendiente o confirmada.");
     if (loan.id_item !== scannedItemId) throw new Error("El QR no corresponde al artículo de este préstamo.");
-    const returnDeadline = loanReturnDeadline(loan);
-    if (!returnDeadline || Date.now() > returnDeadline.getTime()) throw new Error("Ha terminado el plazo de devolución, incluidos los tres días laborables de margen.");
     const itemSnap = await tx.get(doc(db, "items", loan.id_item));
     if (!itemSnap.exists()) throw new Error("El artículo del préstamo ya no existe.");
     const userSnap = await tx.get(userRef);
@@ -86,8 +85,8 @@ export async function beginUserReturn(loanId: string, userId: string, scannedIte
   return returnRef.id;
 }
 
-/** Persists the completed request and its item photo history atomically. */
-export async function completeUserReturn(loanId: string, returnId: string, userId: string, scannedItemId: string, photos: string[]): Promise<Date> {
+/** Persists the return photos and the item's latest photo atomically. */
+export async function completeUserReturn(loanId: string, returnId: string, userId: string, scannedItemId: string, photos: string[]): Promise<void> {
   if (!photos.length) {
     throw new Error("Añade al menos una foto del estado del artículo para continuar.");
   }
@@ -99,7 +98,6 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
   const loanRef = doc(db, "loans", loanId);
   const userRef = doc(db, "users", userId);
   const now = new Date();
-  let confirmationDeadline: Date | null = null;
   await runTransaction(db, async (tx) => {
     const loanSnap = await tx.get(loanRef);
     if (!loanSnap.exists() || loanSnap.data().id_user !== userId) throw new Error("No se encontró el préstamo de esta devolución.");
@@ -107,101 +105,74 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
     const legacyPhotoDraft = loan.return_id === returnId && loan.return_status === "AWAITING_PHOTO";
     if ((loan.actived === false && !legacyPhotoDraft) || loan.id_user !== userId) throw new Error("El préstamo ya tiene una devolución o no te pertenece.");
     if (loan.id_item !== scannedItemId) throw new Error("El QR ya no corresponde al artículo del préstamo.");
-    const returnDeadline = loanReturnDeadline(loan);
-    if (!returnDeadline || now.getTime() > returnDeadline.getTime()) throw new Error("Ha terminado el plazo de devolución, incluidos los tres días laborables de margen.");
-    confirmationDeadline = returnDeadline;
-    const photosRef = doc(db, "photos", loan.id_item);
-    const [itemSnap, userSnap, photosSnap] = await Promise.all([
+    const [itemSnap, userSnap] = await Promise.all([
       tx.get(doc(db, "items", loan.id_item)),
       tx.get(userRef),
-      tx.get(photosRef),
     ]);
     if (!itemSnap.exists()) throw new Error("El artículo del préstamo ya no existe.");
     if (!userSnap.exists()) throw new Error("No se ha encontrado tu perfil de usuario.");
     const loanedItems = userSnap.data().loaned_items;
     if (!legacyPhotoDraft && (!Array.isArray(loanedItems) || !loanedItems.includes(loan.id_item))) throw new Error("Este artículo ya no figura entre tus préstamos activos.");
-    const item = itemSnap.data() as Item;
+    const deadline = loanReturnDeadline(loan);
+    if (!deadline) throw new Error("No se pudo calcular la fecha límite del préstamo.");
+    const late = now.getTime() > deadline.getTime() && loan.late_penalty_applied !== true;
+    const punishment = Number(userSnap.data().punishment ?? 0);
     const returnData = {
-      id_loan: loanId, id_item: loan.id_item, id_user: userId, department: item.department,
-      date: Timestamp.fromDate(now), status: "PENDING_CONFIRMATION",
-      photos,
-      confirmation_deadline: Timestamp.fromDate(returnDeadline), penalty_applied: false, id_admin: null,
-    };
-    if (legacyPhotoDraft) tx.update(returnRef, returnData);
-    else tx.set(returnRef, returnData);
-    tx.update(loanRef, { actived: false, return_id: returnId, return_status: "PENDING_CONFIRMATION", return_deadline: Timestamp.fromDate(returnDeadline) });
-    tx.update(userRef, { loaned_items: arrayRemove(loan.id_item), last_return_id: returnId });
-    const history = (photosSnap.data()?.returns ?? []) as { return_id?: string; date?: unknown; photos?: string[] }[];
-    const nextHistory = [
-      ...history.filter((entry) => entry.return_id !== returnId),
-      { return_id: returnId, date: Timestamp.fromDate(now), photos },
-    ].slice(-2);
-    tx.set(photosRef, {
+      confirmed: false,
+      date: serverTimestamp(),
+      id_admin: null,
+      id_loan: loanId,
       id_item: loan.id_item,
-      returns: nextHistory,
-    }, { merge: true });
+      photos,
+    };
+    // Replacing legacy drafts ensures the document contains only current return fields.
+    tx.set(returnRef, returnData);
+    tx.update(loanRef, {
+      actived: false,
+      return_id: returnId,
+      return_status: "PENDING_CONFIRMATION",
+      ...(late ? { late_penalty_applied: true } : {}),
+    });
+    tx.update(userRef, {
+      loaned_items: arrayRemove(loan.id_item),
+      last_return_id: returnId,
+      ...(late ? {
+        punishment: punishment + 1,
+        blocked: punishment + 1 >= PENALTY_BLOCK_THRESHOLD,
+        last_penalty_loan_id: loanId,
+      } : {}),
+    });
+    // Item.photo stays a single string containing the latest submitted photo.
+    tx.update(doc(db, "items", loan.id_item), { photo: photos[photos.length - 1] });
   });
-  if (!confirmationDeadline) throw new Error("No se pudo calcular la fecha límite de devolución.");
-  return confirmationDeadline;
 }
 
-/** Users can apply their own overdue return penalty without reading the admin-only returns collection. */
-export async function applyExpiredReturnPenaltiesForUser(userId: string, loans: Loan[]): Promise<void> {
+/** Applies one late penalty to each loan that remains unreturned after its grace deadline. */
+export async function applyExpiredLoanPenalties(loans: Loan[]): Promise<void> {
   const now = Date.now();
   for (const loan of loans) {
-    const deadline = toDate(loan.return_deadline);
-    if (loan.id_user !== userId || loan.return_status !== "PENDING_CONFIRMATION" || !deadline || now <= deadline.getTime()) continue;
-    await runTransaction(db, async (tx) => {
+    const deadline = loanReturnDeadline(loan);
+    if (!loan.id_user || loan.actived !== true || loan.late_penalty_applied || !deadline || now <= deadline.getTime()) continue;
+    const applied = await runTransaction(db, async (tx) => {
       const loanRef = doc(db, "loans", loan.id);
-      const userRef = doc(db, "users", userId);
+      const userRef = doc(db, "users", loan.id_user);
       const loanSnap = await tx.get(loanRef);
-      if (!loanSnap.exists()) return;
+      if (!loanSnap.exists()) return false;
       const currentLoan = loanSnap.data() as Loan;
-      const currentDeadline = toDate(currentLoan.return_deadline);
-      if (currentLoan.return_status !== "PENDING_CONFIRMATION" || !currentDeadline || now <= currentDeadline.getTime()) return;
-      if (!currentLoan.return_id) return;
-      const returnRef = doc(db, "returns", currentLoan.return_id);
-      const returnSnap = await tx.get(returnRef);
-      if (!returnSnap.exists()) return;
-      const currentReturn = returnSnap.data() as Return;
-      const returnDeadline = toDate(currentReturn.confirmation_deadline);
-      if (isReturnConfirmed(currentReturn) || currentReturn.penalty_applied || !returnDeadline || now <= returnDeadline.getTime()) return;
+      const currentDeadline = loanReturnDeadline(currentLoan);
+      if (currentLoan.id_user !== loan.id_user || currentLoan.actived !== true || currentLoan.late_penalty_applied || !currentDeadline || now <= currentDeadline.getTime()) return false;
       const userSnap = await tx.get(userRef);
-      if (!userSnap.exists()) return;
+      if (!userSnap.exists()) return false;
       const punishment = Number(userSnap.data().punishment ?? 0) + 1;
       tx.update(userRef, {
         punishment,
         blocked: punishment >= PENALTY_BLOCK_THRESHOLD,
-        last_penalty_return_id: currentLoan.return_id,
+        last_penalty_loan_id: loan.id,
       });
-      tx.update(returnRef, { penalty_applied: true, penalty_applied_at: Timestamp.fromDate(new Date(now)) });
+      tx.update(loanRef, { late_penalty_applied: true });
+      return true;
     });
-  }
-}
-
-export async function applyExpiredReturnPenalties(returns: Return[]): Promise<void> {
-  const now = Date.now();
-  for (const record of returns) {
-    const deadline = toDate(record.confirmation_deadline);
-    if (isReturnConfirmed(record) || record.penalty_applied || record.status === "AWAITING_PHOTO" || !deadline || now <= deadline.getTime()) continue;
-    await runTransaction(db, async (tx) => {
-      const returnRef = doc(db, "returns", record.id);
-      const fresh = await tx.get(returnRef);
-      if (!fresh.exists()) return;
-      const current = fresh.data() as Return;
-      const freshDeadline = toDate(current.confirmation_deadline);
-      if (isReturnConfirmed(current) || current.penalty_applied || !freshDeadline || now <= freshDeadline.getTime()) return;
-      if (!current.id_user) return;
-      const loanRef = doc(db, "loans", current.id_loan);
-      const loanSnap = await tx.get(loanRef);
-      if (!loanSnap.exists()) return;
-      const userRef = doc(db, "users", current.id_user);
-      const userSnap = await tx.get(userRef);
-      if (!userSnap.exists()) return;
-      const punishment = Number(userSnap.data().punishment ?? 0) + 1;
-      tx.update(userRef, { punishment, blocked: punishment >= PENALTY_BLOCK_THRESHOLD });
-      tx.update(returnRef, { penalty_applied: true, penalty_applied_at: Timestamp.fromDate(new Date(now)) });
-    });
+    if (applied) loan.late_penalty_applied = true;
   }
 }
 
@@ -227,30 +198,48 @@ export async function getReturnsOverview(adminId: string): Promise<ReturnsOvervi
   if (!adminSnap.exists()) throw new Error("Solo los administradores pueden gestionar devoluciones.");
   const departments = (adminSnap.data() as Admin).departments ?? [];
   if (!departments.length) return { loansToReturn: [], returnsToConfirm: [], confirmedReturns: [] };
-  const [loansSnap, initialReturnsSnap] = await Promise.all([getDocs(collection(db, "loans")), getDocs(collection(db, "returns"))]);
-  const initialReturns = initialReturnsSnap.docs.map((d) => ({ ...(d.data() as Omit<Return, "id">), id: d.id }));
-  await applyExpiredReturnPenalties(initialReturns.filter((entry) => !!entry.department && departments.includes(entry.department)));
-  const returnsSnap = await getDocs(collection(db, "returns"));
-  const returns = returnsSnap.docs.map((d) => ({ ...(d.data() as Omit<Return, "id">), id: d.id }));
+  const [loansSnap, returnsSnap] = await Promise.all([getDocs(collection(db, "loans")), getDocs(collection(db, "returns"))]);
   const loans = loansSnap.docs.map((d) => ({ ...(d.data() as Omit<Loan, "id">), id: d.id }));
+  const now = Date.now();
+  const overdueCandidates = loans.filter((loan) => {
+    const deadline = loanReturnDeadline(loan);
+    return loan.actived === true && !loan.late_penalty_applied && !!deadline && now > deadline.getTime();
+  });
+  const overdueDetails = await Promise.all(overdueCandidates.map(getLoanDetails));
+  await applyExpiredLoanPenalties(overdueDetails
+    .filter((entry): entry is LoanReturnDetails => !!entry && departments.includes(entry.item.department))
+    .map((entry) => entry.loan));
+  const returns = returnsSnap.docs.map((d) => ({ ...(d.data() as Omit<Return, "id">), id: d.id }));
   const byLoanId = new Map(loans.map((loan) => [loan.id, loan]));
+  const returnHistoryByItem = new Map<string, Return[]>();
+  returns.forEach((returnRecord) => {
+    const itemId = byLoanId.get(returnRecord.id_loan)?.id_item;
+    if (!itemId) return;
+    const history = returnHistoryByItem.get(itemId) ?? [];
+    history.push(returnRecord);
+    returnHistoryByItem.set(itemId, history);
+  });
+  const previousPhotosByReturnId = new Map<string, string[]>();
+  returnHistoryByItem.forEach((history) => {
+    history.sort((a, b) => (toDate(a.date)?.getTime() ?? 0) - (toDate(b.date)?.getTime() ?? 0));
+    history.forEach((returnRecord, index) => {
+      if (index > 0) previousPhotosByReturnId.set(returnRecord.id, photosOf(history[index - 1]));
+    });
+  });
   const returnedLoanIds = new Set(returns.map((entry) => entry.id_loan));
   const loansToReturn = (await Promise.all(loans.filter((loan) => loan.actived !== false && !returnedLoanIds.has(loan.id)).map(getLoanDetails)))
     .filter((entry): entry is LoanReturnDetails => !!entry && departments.includes(entry.item.department));
   const grouped = await Promise.all([false, true].map(async (confirmed) => {
-    const entries = await Promise.all(returns.filter((entry) => isReturnConfirmed(entry) === confirmed && (confirmed || entry.status !== "AWAITING_PHOTO")).map(async (returnRecord) => {
+    const entries = await Promise.all(returns.filter((entry) => isReturnConfirmed(entry) === confirmed && (confirmed || (entry as Return & { status?: string }).status !== "AWAITING_PHOTO")).map(async (returnRecord) => {
       const loan = byLoanId.get(returnRecord.id_loan);
       if (!loan) return null;
       const details = await getLoanDetails(loan);
       if (!details || !departments.includes(details.item.department)) return null;
-      const historySnap = await getDoc(doc(db, "photos", details.item.id));
-      const history = (historySnap.data()?.returns ?? []) as { return_id?: string; photos?: string[] }[];
-      const historyIndex = history.findIndex((entry) => entry.return_id === returnRecord.id);
       return {
         ...details,
         returnRecord,
-        currentPhotos: historyIndex >= 0 ? history[historyIndex].photos ?? [] : photosOf(returnRecord),
-        previousPhotos: historyIndex > 0 ? history[historyIndex - 1].photos ?? [] : returnRecord.previous_photos ?? [],
+        currentPhotos: photosOf(returnRecord),
+        previousPhotos: previousPhotosByReturnId.get(returnRecord.id) ?? [],
       };
     }));
     return entries.filter((entry): entry is PendingReturnDetails => entry !== null);
@@ -271,11 +260,22 @@ export async function confirmReturn(returnRecord: Return, adminId: string): Prom
   if (!itemSnap.exists() || !departments.includes((itemSnap.data() as Item).department)) throw new Error("El artículo no pertenece a uno de tus departamentos.");
   const freshReturn = await getDoc(doc(db, "returns", returnRecord.id));
   if (!freshReturn.exists() || isReturnConfirmed({ ...(freshReturn.data() as Omit<Return, "id">), id: freshReturn.id })) throw new Error("La devolución ya fue confirmada o ya no existe.");
-  const current = freshReturn.data() as Return;
-  if (current.status === "AWAITING_PHOTO") throw new Error("La devolución todavía no tiene fotos.");
-  await applyExpiredReturnPenalties([{ ...current, id: returnRecord.id }]);
+  if (!photosOf({ ...(freshReturn.data() as Omit<Return, "id">), id: freshReturn.id }).length) throw new Error("La devolución todavía no tiene fotos.");
   const batch = writeBatch(db);
-  batch.update(doc(db, "returns", returnRecord.id), { status: "CONFIRMED", id_admin: adminId, confirmed_at: Timestamp.now() });
+  batch.update(doc(db, "returns", returnRecord.id), {
+    confirmed: true,
+    id_admin: adminId,
+    id_item: loan.id_item,
+    status: deleteField(),
+    photo: deleteField(),
+    id_user: deleteField(),
+    department: deleteField(),
+    confirmed_at: deleteField(),
+    confirmation_deadline: deleteField(),
+    penalty_applied: deleteField(),
+    penalty_applied_at: deleteField(),
+    previous_photos: deleteField(),
+  });
   batch.update(doc(db, "loans", returnRecord.id_loan), { actived: false, return_status: "CONFIRMED" });
   batch.update(doc(db, "users", loan.id_user), { loaned_items: arrayRemove(loan.id_item) });
   batch.update(itemRef, { state: "AVAILABLE" });

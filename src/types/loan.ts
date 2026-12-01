@@ -12,7 +12,7 @@ export interface Loan {
   actived: boolean;
   return_id?: string;
   return_status?: "AWAITING_PHOTO" | "PENDING_CONFIRMATION" | "CONFIRMED";
-  return_deadline?: Timestamp;
+  late_penalty_applied?: boolean;
 }
 
 export interface LoanWithItem extends Loan {

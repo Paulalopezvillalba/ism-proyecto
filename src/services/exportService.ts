@@ -13,6 +13,7 @@ import type { User } from "../types/user";
 import { Colors } from "../theme";
 import { DEGREE_LABELS, DEPARTMENT_LABELS, TYPE_LABELS } from "../utils/labels";
 import { getPdfFontCss } from "../utils/pdfFonts";
+import { getLoanReturnDeadline } from "./loansService";
 
 export interface ExportFilters {
   adminId: string;
@@ -60,7 +61,6 @@ type ReturnRow = Ctx & {
   timingTone: Tone;
   status: string;
   tone: Tone;
-  confirmedInfo: string;
 };
 
 type IncidenceRow = Ctx & {
@@ -219,7 +219,7 @@ function returnStatus(returnRecord: Return): { label: string; tone: Tone } {
     return { label: "Confirmada", tone: "ok" };
   }
 
-  if (returnRecord.status === "AWAITING_PHOTO") {
+  if ((returnRecord as Return & { status?: string }).status === "AWAITING_PHOTO") {
     return { label: "Foto pendiente", tone: "warn" };
   }
 
@@ -244,8 +244,10 @@ function loanStatus(loan: Loan, now: Date): { label: string; tone: Tone } {
   }
 
   const limit = dateFromFirestore(loan.limit_date);
-  if (limit && limit < now) {
-    return { label: "Vencido", tone: "bad" };
+  if (limit) {
+    const graceDeadline = getLoanReturnDeadline(limit);
+    if (now > graceDeadline) return { label: "Vencido", tone: "bad" };
+    if (now > limit) return { label: "En margen", tone: "warn" };
   }
 
   return { label: "Activo", tone: "info" };
@@ -404,9 +406,7 @@ function htmlFromData(data: HtmlData): string {
           <td class="nowrap">${r.limit ? escapeHtml(formatDay(r.limit)) : "—"}</td>
           <td class="nowrap">${escapeHtml(formatDateTime(r.date))}</td>
           <td>${dot(r.timingTone)}${escapeHtml(r.timing)}</td>
-          <td>${dot(r.tone)}${escapeHtml(r.status)}${
-            r.confirmedInfo ? `<small>${escapeHtml(r.confirmedInfo)}</small>` : ""
-          }</td>
+          <td>${dot(r.tone)}${escapeHtml(r.status)}</td>
         </tr>`
       )
       .join("");
@@ -703,8 +703,8 @@ export async function createHistoryExport(
     if (!previous || time > previousTime) returnByLoanId.set(r.id_loan, r);
   });
 
-  const itemIdOfReturn = (r: Return) => r.id_item ?? loansById.get(r.id_loan)?.id_item;
-  const userIdOfReturn = (r: Return) => r.id_user ?? loansById.get(r.id_loan)?.id_user;
+  const itemIdOfReturn = (r: Return) => loansById.get(r.id_loan)?.id_item;
+  const userIdOfReturn = (r: Return) => loansById.get(r.id_loan)?.id_user;
 
   // 3) Artículos y usuarios que hacen falta
   const itemIds = new Set<string>();
@@ -787,19 +787,19 @@ export async function createHistoryExport(
   const returnRows: ReturnRow[] = [];
   for (const record of returnsInPeriod) {
     const date = dateFromFirestore(record.date);
-    const ctx = resolve(itemIdOfReturn(record), userIdOfReturn(record), record.department);
+    const ctx = resolve(itemIdOfReturn(record), userIdOfReturn(record));
     if (!date || !ctx) continue;
 
     const loan = loansById.get(record.id_loan);
     const limit = loan ? dateFromFirestore(loan.limit_date) : null;
     const status = returnStatus(record);
-    const confirmedAt = dateFromFirestore(record.confirmed_at);
+    const graceDeadline = limit ? getLoanReturnDeadline(limit) : null;
 
     let timing = "—";
     let timingTone: Tone = "info";
-    if (limit) {
-      if (date > limit) {
-        const daysLate = Math.ceil((date.getTime() - limit.getTime()) / DAY_MS);
+    if (graceDeadline) {
+      if (date > graceDeadline) {
+        const daysLate = Math.ceil((date.getTime() - graceDeadline.getTime()) / DAY_MS);
         timing = `Con ${plural(daysLate, "día", "días")} de retraso`;
         timingTone = "bad";
       } else {
@@ -817,7 +817,6 @@ export async function createHistoryExport(
       timingTone,
       status: status.label,
       tone: status.tone,
-      confirmedInfo: confirmedAt ? `Confirmada el ${formatDateTime(confirmedAt)}` : "",
     });
   }
 
@@ -829,7 +828,6 @@ export async function createHistoryExport(
     const ctx = resolve(
       linkedReturn ? itemIdOfReturn(linkedReturn) : undefined,
       incidence.id_user ?? (linkedReturn ? userIdOfReturn(linkedReturn) : undefined),
-      linkedReturn?.department
     );
     if (!date || !ctx) continue;
 

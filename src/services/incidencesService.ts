@@ -1,5 +1,5 @@
 import {
-  arrayRemove, collection, doc, getDoc, writeBatch,
+  arrayRemove, collection, deleteField, doc, getDoc, writeBatch,
 } from "firebase/firestore";
 import { db } from "../../firebase";
 import type { Admin } from "../types/admin";
@@ -8,7 +8,6 @@ import type { Item } from "../types/item";
 import type { Loan } from "../types/loan";
 import type { Return } from "../types/return";
 import type { User } from "../types/user";
-import { applyExpiredReturnPenalties } from "./returnsService";
 import { isReturnConfirmed } from "../utils/returns";
 
 const BLOCK_THRESHOLD = 3;
@@ -25,7 +24,7 @@ export interface CreateIncidenceParams {
  * Crea una incidencia sobre una devolución pendiente.
  * Efectos secundarios (en un solo batch atómico):
  *  - Crea el documento en "incidences".
- *  - Cambia el estado de la devolución a CONFIRMED.
+ *  - Marca la devolución como confirmada.
  *  - Devuelve el artículo a AVAILABLE.
  *  - Si applyPunishment: suma 1 al punishment del alumno y recalcula blocked.
  */
@@ -62,7 +61,7 @@ export async function createIncidence(
   if (isReturnConfirmed(returnRecord)) {
     throw new Error("La devolución ya fue confirmada.");
   }
-  if (returnRecord.status === "AWAITING_PHOTO") {
+  if (!Array.isArray(returnRecord.photos) || returnRecord.photos.length === 0) {
     throw new Error("Adjunta la foto del estado del artículo antes de registrar la incidencia.");
   }
 
@@ -96,9 +95,6 @@ export async function createIncidence(
     throw new Error("El artículo no pertenece a uno de tus departamentos.");
   }
 
-  // Aplicar el retraso antes de confirmar, incluso si se registra una incidencia.
-  await applyExpiredReturnPenalties([returnRecord]);
-
   // 6. Si hay que penalizar, leer el usuario actualizado.
   let user: User | null = null;
   const userSnap = applyPunishment
@@ -125,21 +121,28 @@ export async function createIncidence(
   });
 
   batch.update(doc(db, "returns", returnId), {
-    status: "CONFIRMED",
+    confirmed: true,
     id_admin: adminId,
-    confirmed_at: new Date().toISOString(),
+    id_item: item.id,
+    status: deleteField(),
+    photo: deleteField(),
+    id_user: deleteField(),
+    department: deleteField(),
+    confirmed_at: deleteField(),
+    confirmation_deadline: deleteField(),
+    penalty_applied: deleteField(),
+    penalty_applied_at: deleteField(),
+    previous_photos: deleteField(),
   });
   batch.update(doc(db, "loans", loan.id), { actived: false, return_status: "CONFIRMED" });
-  batch.update(doc(db, "users", loan.id_user), { loaned_items: arrayRemove(loan.id_item) });
+  batch.update(doc(db, "users", loan.id_user), {
+    loaned_items: arrayRemove(loan.id_item),
+    ...(applyPunishment && user ? {
+      punishment: (user.punishment ?? 0) + 1,
+      blocked: (user.punishment ?? 0) + 1 >= BLOCK_THRESHOLD,
+    } : {}),
+  });
   batch.update(doc(db, "items", item.id), { state: "AVAILABLE" });
-
-  if (applyPunishment && user) {
-    const newPunishment = (user.punishment ?? 0) + 1;
-    batch.update(doc(db, "users", user.id), {
-      punishment: newPunishment,
-      blocked: newPunishment >= BLOCK_THRESHOLD,
-    });
-  }
 
   await batch.commit();
   return incidenceRef.id;

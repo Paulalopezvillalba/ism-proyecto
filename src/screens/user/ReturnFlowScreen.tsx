@@ -95,9 +95,8 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     if (!photos.length || !firebaseUser?.uid || !route.params.loanId || !returnId || !eligibility?.item.id || saving) return;
     setSaving(true);
     try {
-      const deadline = await completeUserReturn(route.params.loanId, returnId, firebaseUser.uid, eligibility.item.id, photos);
-      const deadlineLabel = new Intl.DateTimeFormat("es-ES", { dateStyle: "long" }).format(deadline);
-      Alert.alert("Devolución creada", `El administrador ya puede revisarla. Tienes hasta el ${deadlineLabel} inclusive para entregar el artículo en el local.`, [{ text: "Aceptar", onPress: () => navigation.goBack() }]);
+      await completeUserReturn(route.params.loanId, returnId, firebaseUser.uid, eligibility.item.id, photos);
+      Alert.alert("Devolución creada", "El administrador ya puede revisar las fotos y confirmar la recepción del artículo.", [{ text: "Aceptar", onPress: () => navigation.goBack() }]);
     } catch (error) {
       Alert.alert("No se pudo enviar", error instanceof Error ? error.message : "Inténtalo de nuevo.");
     } finally { setSaving(false); }

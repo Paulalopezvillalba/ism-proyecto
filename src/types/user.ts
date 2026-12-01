@@ -15,7 +15,7 @@ export interface User {
   email: string;
   punishment: number;
   last_return_id?: string;
-  last_penalty_return_id?: string;
+  last_penalty_loan_id?: string;
   loaned_items: string[];
   degree: Degree;
   blocked: boolean;
