@@ -6,13 +6,13 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { getItemByTag } from "../../services/itemsService";
 import { Colors, Typography, Spacing } from "../../theme";
 
 type Nav = NativeStackNavigationProp<MainStackParamList>;
 
-// Equivale a absoluteFill, escrito a mano para evitar el error de StyleSheet
 const FILL = {
   position: "absolute" as const,
   top: 0,
@@ -26,13 +26,14 @@ export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraOn, setCameraOn] = useState(true);
   const [processing, setProcessing] = useState(false);
-  const lockRef = useRef(false); // evita lecturas duplicadas del mismo QR
+  const [success, setSuccess] = useState(false);
+  const lockRef = useRef(false);
 
-  // La cámara solo funciona con la pestaña enfocada; al volver se reinicia el escáner
   useFocusEffect(
     useCallback(() => {
       lockRef.current = false;
       setProcessing(false);
+      setSuccess(false);
       setCameraOn(true);
       return () => setCameraOn(false);
     }, [])
@@ -41,6 +42,7 @@ export default function ScanScreen() {
   const release = () => {
     lockRef.current = false;
     setProcessing(false);
+    setSuccess(false);
   };
 
   const handleScanned = async ({ data }: { data: string }) => {
@@ -52,14 +54,24 @@ export default function ScanScreen() {
     try {
       const item = tag ? await getItemByTag(tag) : null;
       if (!item) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         Alert.alert("QR no reconocido", "Este código no corresponde a ningún material.", [
           { text: "Aceptar", onPress: release },
         ]);
         return;
       }
+
+      // ✅ Éxito: vibración + marco verde + texto
+      setSuccess(true);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
+      // Pequeña pausa para que se vea el marco verde antes de navegar
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
       navigation.navigate("ItemDetail", { itemId: item.id, fromScan: true });
     } catch (e) {
       console.warn("Error buscando el artículo por tag:", e);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert("Error", "No se ha podido consultar el material. Revisa tu conexión.", [
         { text: "Aceptar", onPress: release },
       ]);
@@ -106,11 +118,18 @@ export default function ScanScreen() {
       )}
 
       <View style={styles.overlay} pointerEvents="none">
-        <View style={styles.frame} />
-        <Text style={styles.hint}>Apunta al código QR del material</Text>
+        <View
+          style={[
+            styles.frame,
+            success && styles.frameSuccess,
+          ]}
+        />
+        <Text style={styles.hint}>
+          {success ? "Material encontrado" : "Apunta al código QR del material"}
+        </Text>
       </View>
 
-      {processing && (
+      {processing && !success && (
         <View style={styles.processing}>
           <ActivityIndicator color={Colors.textLight} />
           <Text style={styles.processingText}>Buscando material…</Text>
@@ -151,6 +170,10 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.textLight,
     borderRadius: Spacing.radiusMedium,
+  },
+  frameSuccess: {
+    borderColor: Colors.success,
+    borderWidth: 4,
   },
   hint: {
     ...Typography.small,
