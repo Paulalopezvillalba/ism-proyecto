@@ -8,6 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import type { MainStackParamList } from "../../navigation/AppNavigator";
 import { confirmReturn, getReturnsOverview, type PendingReturnDetails, type ReturnsOverview } from "../../services/returnsService";
 import { getLoanReturnDeadline } from "../../services/loansService";
+import PhotoViewer, { type ViewerPhoto } from "../../components/PhotoViewer";
 import { DEPARTMENT_LABELS } from "../../utils/labels";
 import { Colors, Spacing, Typography } from "../../theme";
 
@@ -46,6 +47,9 @@ export default function ReturnsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewer, setViewer] = useState<{ photos: ViewerPhoto[]; index: number }>({ photos: [], index: 0 });
+
   const load = useCallback(async (refresh = false) => {
     if (!firebaseUser?.uid) return;
     if (refresh) setRefreshing(true);
@@ -64,6 +68,16 @@ export default function ReturnsScreen() {
     const timer = setInterval(() => void load(), 60_000);
     return () => clearInterval(timer);
   }, [load]));
+
+  // Reúne fotos actuales + fotos anteriores en una sola galería deslizable.
+  const openViewer = (entry: PendingReturnDetails, group: "current" | "previous", index: number) => {
+    const photos: ViewerPhoto[] = [
+      ...entry.currentPhotos.map((uri, i, all) => ({ uri, caption: `Estado devuelto · ${i + 1} de ${all.length}` })),
+      ...entry.previousPhotos.map((uri, i, all) => ({ uri, caption: `Devolución anterior · ${i + 1} de ${all.length}` })),
+    ];
+    setViewer({ photos, index: group === "current" ? index : entry.currentPhotos.length + index });
+    setViewerOpen(true);
+  };
 
   const confirm = (entry: PendingReturnDetails) => Alert.alert(
     "Confirmar devolución",
@@ -139,16 +153,45 @@ export default function ReturnsScreen() {
 
               <Text style={styles.photosTitle}>Estado devuelto <Text style={styles.photoCount}>{entry.currentPhotos.length}</Text></Text>
               {entry.currentPhotos.length ? (
-                <View style={styles.photoGrid}>
-                  {entry.currentPhotos.map((uri, index) => <Image key={`current-${index}`} source={{ uri }} style={styles.photoThumb} resizeMode="cover" />)}
-                </View>
+                <>
+                  <Text style={styles.photoHint}>Toca una foto para verla en grande</Text>
+                  <View style={styles.photoGrid}>
+                    {entry.currentPhotos.map((uri, index) => (
+                      <TouchableOpacity
+                        key={`current-${index}`}
+                        onPress={() => openViewer(entry, "current", index)}
+                        activeOpacity={0.85}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={`Ver la foto ${index + 1} en grande`}
+                      >
+                        <Image source={{ uri }} style={styles.photoThumb} resizeMode="cover" />
+                        <View style={styles.expandBadge}>
+                          <Ionicons name="expand-outline" size={12} color={Colors.textLight} />
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
               ) : <Text style={styles.photoEmpty}>Sin fotos adjuntas</Text>}
 
               <View style={styles.previousBlock}>
                 <Text style={styles.previousLabel}>Devolución anterior</Text>
                 {entry.previousPhotos.length ? (
                   <View style={styles.photoGrid}>
-                    {entry.previousPhotos.map((uri, index) => <Image key={`previous-${index}`} source={{ uri }} style={styles.previousThumb} resizeMode="cover" />)}
+                    {entry.previousPhotos.map((uri, index) => (
+                      <TouchableOpacity
+                        key={`previous-${index}`}
+                        onPress={() => openViewer(entry, "previous", index)}
+                        activeOpacity={0.85}
+                        accessibilityRole="imagebutton"
+                        accessibilityLabel={`Ver la foto anterior ${index + 1} en grande`}
+                      >
+                        <Image source={{ uri }} style={styles.photoThumb} resizeMode="cover" />
+                        <View style={styles.expandBadge}>
+                          <Ionicons name="expand-outline" size={12} color={Colors.textLight} />
+                        </View>
+                      </TouchableOpacity>
+                    ))}
                   </View>
                 ) : <Text style={styles.photoEmpty}>Sin fotos previas</Text>}
               </View>
@@ -198,6 +241,13 @@ export default function ReturnsScreen() {
           );
         }}
       />
+
+      <PhotoViewer
+        visible={viewerOpen}
+        photos={viewer.photos}
+        initialIndex={viewer.index}
+        onClose={() => setViewerOpen(false)}
+      />
     </View>
   );
 }
@@ -226,11 +276,12 @@ const styles = StyleSheet.create({
   confirmedText: { color: Colors.success },
   photosTitle: { ...Typography.button, color: Colors.primaryDark, fontSize: 13, marginTop: Spacing.md },
   photoCount: { color: Colors.textSecondary, fontWeight: "400" },
+  photoHint: { ...Typography.small, color: Colors.textSecondary, marginTop: 2 },
   photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs, marginTop: Spacing.xs },
   photoThumb: { width: 82, height: 82, borderRadius: Spacing.radiusSmall, backgroundColor: Colors.backgroundLight },
+  expandBadge: { position: "absolute", right: 4, bottom: 4, padding: 3, borderRadius: 10, backgroundColor: "rgba(0,0,0,0.55)" },
   previousBlock: { marginTop: Spacing.md, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border },
   previousLabel: { ...Typography.small, color: Colors.textSecondary },
-  previousThumb: { width: 58, height: 58, borderRadius: Spacing.radiusSmall, backgroundColor: Colors.backgroundLight },
   photoEmpty: { ...Typography.small, color: Colors.textSecondary, marginTop: Spacing.xs },
   summary: { marginTop: Spacing.md, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: Colors.border },
   infoRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: Spacing.md, paddingVertical: 5 },
