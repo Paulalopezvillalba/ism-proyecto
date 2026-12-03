@@ -16,6 +16,7 @@ export interface PendingReturnDetails extends LoanReturnDetails {
   returnRecord: Return;
   currentPhotos: string[];
   previousPhotos: string[];
+  confirmedByEmail: string | null;
 }
 export interface ReturnsOverview {
   loansToReturn: LoanReturnDetails[];
@@ -85,7 +86,7 @@ export async function beginUserReturn(loanId: string, userId: string, scannedIte
   return returnRef.id;
 }
 
-/** Persists the return photos and the item's latest photo atomically. */
+/** Persists return photos and updates the loan and user state atomically. */
 export async function completeUserReturn(loanId: string, returnId: string, userId: string, scannedItemId: string, photos: string[]): Promise<void> {
   if (!photos.length) {
     throw new Error("Añade al menos una foto del estado del artículo para continuar.");
@@ -142,8 +143,6 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
         last_penalty_loan_id: loanId,
       } : {}),
     });
-    // Item.photo stays a single string containing the latest submitted photo.
-    tx.update(doc(db, "items", loan.id_item), { photo: photos[photos.length - 1] });
   });
 }
 
@@ -210,6 +209,21 @@ export async function getReturnsOverview(adminId: string): Promise<ReturnsOvervi
     .filter((entry): entry is LoanReturnDetails => !!entry && departments.includes(entry.item.department))
     .map((entry) => entry.loan));
   const returns = returnsSnap.docs.map((d) => ({ ...(d.data() as Omit<Return, "id">), id: d.id }));
+  const confirmerEmails = new Map<string, string>();
+  const confirmerIds = [...new Set(returns
+    .filter((returnRecord) => isReturnConfirmed(returnRecord) && returnRecord.id_admin)
+    .map((returnRecord) => returnRecord.id_admin as string))];
+  await Promise.all(confirmerIds.map(async (confirmerId) => {
+    try {
+      const confirmerSnap = await getDoc(doc(db, "admins", confirmerId));
+      if (confirmerSnap.exists()) {
+        const email = (confirmerSnap.data() as Admin).email;
+        if (email) confirmerEmails.set(confirmerId, email);
+      }
+    } catch (error) {
+      console.warn(`No se pudo cargar el correo del administrador ${confirmerId}.`, error);
+    }
+  }));
   const byLoanId = new Map(loans.map((loan) => [loan.id, loan]));
   const returnHistoryByItem = new Map<string, Return[]>();
   returns.forEach((returnRecord) => {
@@ -240,6 +254,7 @@ export async function getReturnsOverview(adminId: string): Promise<ReturnsOvervi
         returnRecord,
         currentPhotos: photosOf(returnRecord),
         previousPhotos: previousPhotosByReturnId.get(returnRecord.id) ?? [],
+        confirmedByEmail: returnRecord.id_admin ? confirmerEmails.get(returnRecord.id_admin) ?? null : null,
       };
     }));
     return entries.filter((entry): entry is PendingReturnDetails => entry !== null);

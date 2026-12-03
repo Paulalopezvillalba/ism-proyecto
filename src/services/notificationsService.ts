@@ -209,8 +209,6 @@ export async function getAdminNotifications(
     const limitDate = toDate(entry.loan.limit_date);
     if (!limitDate) return;
 
-    const hoursUntilDeadline =
-      (limitDate.getTime() - now.getTime()) / HOUR_IN_MS;
     const returnDeadline = getLoanReturnDeadline(limitDate);
 
     if (now > returnDeadline) {
@@ -228,22 +226,9 @@ export async function getAdminNotifications(
           "días"
         )}.`,
         priority: "URGENT",
-        target: "Returns",
+        target: "Loans",
       });
       return;
-    }
-
-    if (hoursUntilDeadline >= 0 && hoursUntilDeadline <= HOURS_BEFORE_DUE_REMINDER) {
-      notifications.push({
-        id: `admin-due-reminder-${entry.loan.id}`,
-        kind: "DUE_SOON",
-        title: "Préstamo próximo a vencer",
-        message: `«${entry.item.name}» vence el ${formatDate(
-          entry.loan.limit_date
-        )}. Usuario: ${entry.userEmail}.`,
-        priority: "WARNING",
-        target: "Returns",
-      });
     }
   });
 

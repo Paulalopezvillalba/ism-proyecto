@@ -5,8 +5,6 @@ import { db } from "../../firebase";
 import type { User } from "../types/user";
 
 const usersRef = collection(db, "users");
-const BLOCK_THRESHOLD = 3;
-
 function toUser(d: { id: string; data: () => any }): User {
   return { ...(d.data() as Omit<User, "id">), id: d.id };
 }

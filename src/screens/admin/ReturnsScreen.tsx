@@ -198,9 +198,7 @@ export default function ReturnsScreen() {
 
               <View style={styles.summary}>
                 <InfoRow label="Usuario" value={entry.userEmail} />
-                <InfoRow label="Inicio del préstamo" value={formatDate(entry.loan.start_date)} />
-                <InfoRow label="Límite del préstamo" value={formatDate(entry.loan.limit_date)} />
-                <InfoRow label="Fin del margen sin penalización" value={formatDate(getLoanReturnDeadline(entry.loan.limit_date.toDate()))} />
+                <InfoRow label="Devolución registrada" value={formatDate(entry.returnRecord.date)} />
               </View>
 
               <TouchableOpacity
@@ -215,13 +213,13 @@ export default function ReturnsScreen() {
 
               {expanded && (
                 <View style={styles.details}>
-                  <InfoRow label="ID devolución" value={entry.returnRecord.id} />
-                  <InfoRow label="ID artículo" value={entry.item.id} />
-                  <InfoRow label="ID usuario" value={entry.loan.id_user} />
+                  <InfoRow label="Artículo" value={entry.item.name} />
                   <InfoRow label="ID préstamo" value={entry.loan.id} />
-                  <InfoRow label="Devolución registrada" value={formatDate(entry.returnRecord.date)} />
+                  <InfoRow label="Inicio del préstamo" value={formatDate(entry.loan.start_date)} />
+                  <InfoRow label="Límite del préstamo" value={formatDate(entry.loan.limit_date)} />
+                  <InfoRow label="Fin del margen sin penalización" value={formatDate(getLoanReturnDeadline(entry.loan.limit_date.toDate()))} />
                   {entry.loan.late_penalty_applied && <Text style={styles.overdue}>Penalización aplicada por superar el plazo.</Text>}
-                  {filter === "history" && <InfoRow label="Confirmó" value={entry.returnRecord.id_admin ?? "No registrado"} />}
+                  {filter === "history" && <InfoRow label="Correo del administrador" value={entry.confirmedByEmail ?? "No disponible"} />}
                 </View>
               )}
 
@@ -234,9 +232,7 @@ export default function ReturnsScreen() {
                     <Text style={styles.buttonText}>Incidencia</Text>
                   </TouchableOpacity>
                 </View>
-              ) : (
-                <Text style={styles.confirmed}>Devolución registrada · {formatDate(entry.returnRecord.date)}</Text>
-              )}
+              ) : null}
             </View>
           );
         }}
@@ -296,5 +292,4 @@ const styles = StyleSheet.create({
   incidence: { backgroundColor: Colors.warning },
   disabled: { opacity: 0.6 },
   buttonText: { ...Typography.button, color: Colors.textLight, fontSize: 13 },
-  confirmed: { ...Typography.small, color: Colors.success, textAlign: "center", marginTop: Spacing.sm },
 });

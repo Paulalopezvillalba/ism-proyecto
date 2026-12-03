@@ -80,9 +80,18 @@ export default function MainTabNavigator() {
           headerShadowVisible: false,
         }}
       />
-      <Tab.Screen name="Scan" component={ScanScreen} options={{ title: "Escanear" }} />
+      <Tab.Screen
+        name="Scan"
+        component={ScanScreen}
+        options={{
+          title: "Escanear",
+          tabBarItemStyle: isAdmin ? { display: "none" } : undefined,
+        }}
+      />
       <Tab.Screen name="Loans" component={LoansComponent} options={{ title: "Préstamos" }} />
-      <Tab.Screen name="Returns" component={isAdmin ? ReturnsScreen : LoansComponent} options={{ title: "Devoluciones" }} />
+      {isAdmin && (
+        <Tab.Screen name="Returns" component={ReturnsScreen} options={{ title: "Devoluciones" }} />
+      )}
       <Tab.Screen
         name="Profile"
         component={ProfileComponent}

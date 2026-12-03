@@ -1,11 +1,6 @@
 import {
-  collection,
   doc,
   getDoc,
-  getDocs,
-  limit,
-  query,
-  where,
 } from "firebase/firestore";
 import type { User as FirebaseUser } from "firebase/auth";
 import { db } from "../../firebase";

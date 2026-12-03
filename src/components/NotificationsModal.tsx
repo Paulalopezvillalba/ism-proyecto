@@ -190,7 +190,9 @@ export default function NotificationsModal({
                       <Text style={styles.message}>{n.message}</Text>
 
                       {n.target && (
-                        <Text style={styles.link}>{TARGET_LABELS[n.target]} ›</Text>
+                        <Text style={styles.link}>
+                          {isAdmin && n.target === "Loans" ? "Ir a préstamos" : TARGET_LABELS[n.target]} ›
+                        </Text>
                       )}
                     </View>
 

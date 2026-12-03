@@ -187,8 +187,10 @@ export default function HomeScreen({ navigation }: Props) {
             onPress={() => navigation.navigate("Loans")}
           >
             <Ionicons name="book" size={32} color={Colors.primary} />
-            <Text style={styles.actionTitle}>Mis préstamos</Text>
-            <Text style={styles.actionSub}>Consulta y devuelve</Text>
+            <Text style={styles.actionTitle}>{isAdmin ? "Préstamos" : "Mis préstamos"}</Text>
+            <Text style={styles.actionSub}>
+              {isAdmin ? "Gestiona los préstamos activos" : "Consulta y devuelve"}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
