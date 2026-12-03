@@ -116,7 +116,6 @@ export default function ReturnsScreen() {
     ],
   );
 
-  // Ordena por "Devolución registrada" (returnRecord.date), más reciente primero.
   const entries = useMemo(() => {
     const list = filter === "pending" ? overview.returnsToConfirm : overview.confirmedReturns;
     return [...list].sort((a, b) => timestampOf(b.returnRecord.date) - timestampOf(a.returnRecord.date));
@@ -171,10 +170,9 @@ export default function ReturnsScreen() {
                 </View>
               </View>
 
-              <Text style={styles.photosTitle}>Estado devuelto <Text style={styles.photoCount}>{entry.currentPhotos.length}</Text></Text>
+              <Text style={styles.photosTitle}>Estado devuelto</Text>
               {entry.currentPhotos.length ? (
                 <>
-                  <Text style={styles.photoHint}>Toca una foto para verla en grande</Text>
                   <View style={styles.photoGrid}>
                     {entry.currentPhotos.map((uri, index) => (
                       <TouchableOpacity
@@ -291,7 +289,6 @@ const styles = StyleSheet.create({
   pendingText: { color: Colors.warning },
   confirmedText: { color: Colors.success },
   photosTitle: { ...Typography.button, color: Colors.primaryDark, fontSize: 13, marginTop: Spacing.md },
-  photoCount: { color: Colors.textSecondary, fontWeight: "400" },
   photoHint: { ...Typography.small, color: Colors.textSecondary, marginTop: 2 },
   photoGrid: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.xs, marginTop: Spacing.xs },
   photoThumb: { width: 82, height: 82, borderRadius: Spacing.radiusSmall, backgroundColor: Colors.backgroundLight },

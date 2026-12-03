@@ -261,30 +261,53 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     </>
   );
 
+  const hasPhotos = photos.length > 0;
+
   const photoStep = (
     <>
-      {/* Progreso de pasos */}
       <View style={styles.stepsRow}>
-        <View style={styles.stepPill}>
+        <View style={[styles.stepPill, styles.stepPillDone]}>
           <Ionicons name="checkmark" size={14} color={Colors.textLight} />
           <Text style={styles.stepPillText}>QR</Text>
         </View>
         <View style={styles.stepLine} />
-        <View style={[styles.stepPill, styles.stepPillActive]}>
-          <Text style={[styles.stepPillText, styles.stepPillTextActive]}>2</Text>
+        <View
+          style={[
+            styles.stepPill,
+            hasPhotos ? styles.stepPillDone : styles.stepPillActive,
+          ]}
+        >
+          {hasPhotos ? (
+            <Ionicons name="checkmark" size={14} color={Colors.textLight} />
+          ) : (
+            <Text style={[styles.stepPillText, styles.stepPillTextActive]}>2</Text>
+          )}
         </View>
         <View style={styles.stepLine} />
-        <View style={[styles.stepPill, styles.stepPillPending]}>
-          <Text style={[styles.stepPillText, styles.stepPillTextPending]}>3</Text>
+        <View
+          style={[
+            styles.stepPill,
+            hasPhotos ? styles.stepPillActive : styles.stepPillPending,
+          ]}
+        >
+          <Text
+            style={[
+              styles.stepPillText,
+              hasPhotos
+                ? styles.stepPillTextActive
+                : styles.stepPillTextPending,
+            ]}
+          >
+            3
+          </Text>
         </View>
       </View>
 
-      {/* Card: Paso 2 – Fotos */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle}>Fotos del estado</Text>
-          <View style={styles.counterBadge}>
-            <Text style={styles.counterText}>
+          <View style={[styles.counterBadge, hasPhotos && styles.counterBadgeDone]}>
+            <Text style={[styles.counterText, hasPhotos && styles.counterTextDone]}>
               {photos.length}/{MAX_RETURN_PHOTOS}
             </Text>
           </View>
@@ -358,7 +381,6 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
         )}
       </View>
 
-      {/* Card: Paso 3 – Enviar */}
       <View style={styles.card}>
         <View style={styles.cardHeader}>
           <Text style={styles.cardTitle}>Enviar devolución</Text>
@@ -430,7 +452,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
   },
 
-  // ---- Cámara (idéntica a ScanScreen) ----
   cameraWrap: {
     width: "100%",
     height: 380,
@@ -486,28 +507,28 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.sm,
   },
 
-  // ---- Progreso de pasos ----
   stepsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     marginTop: Spacing.xs,
-    marginBottom: Spacing.xs,
+    marginBottom: Spacing.md,
   },
   stepPill: {
     minWidth: 32,
     height: 32,
     paddingHorizontal: Spacing.sm,
     borderRadius: 16,
-    backgroundColor: Colors.success,
     alignItems: "center",
     justifyContent: "center",
     flexDirection: "row",
     gap: 4,
   },
+  stepPillDone: {
+    backgroundColor: Colors.success,
+  },
   stepPillActive: {
     backgroundColor: Colors.primary,
-    minWidth: 32,
   },
   stepPillPending: {
     backgroundColor: Colors.surface,
@@ -533,7 +554,6 @@ const styles = StyleSheet.create({
     maxWidth: 60,
   },
 
-  // ---- Cards ----
   card: {
     backgroundColor: Colors.surface,
     borderRadius: Spacing.radiusLarge,
@@ -566,14 +586,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  counterBadgeDone: {
+    backgroundColor: Colors.success,
+    borderColor: Colors.success,
+  },
   counterText: {
     ...Typography.small,
     color: Colors.primaryDark,
     fontFamily: Typography.button.fontFamily,
     fontSize: 11,
   },
+  counterTextDone: {
+    color: Colors.textLight,
+  },
 
-  // ---- Zona de fotos ----
   emptyPhotoBox: {
     marginTop: Spacing.sm,
     minHeight: 180,
@@ -604,8 +630,8 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
   photoCell: {
-    width: 96,
-    height: 96,
+    width: "31%",
+    aspectRatio: 1,
     borderRadius: Spacing.radiusSmall,
     overflow: "hidden",
     backgroundColor: Colors.backgroundLight,
@@ -626,8 +652,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   addPhotoCell: {
-    width: 96,
-    height: 96,
+    width: "31%",
+    aspectRatio: 1,
     borderRadius: Spacing.radiusSmall,
     borderWidth: 1.5,
     borderStyle: "dashed",
@@ -637,7 +663,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  // ---- Botones de acción ----
   actionsRow: {
     flexDirection: "row",
     gap: Spacing.sm,
@@ -671,7 +696,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
 
-  // ---- Botón de enviar ----
   submitButton: {
     minHeight: 52,
     borderRadius: Spacing.radiusMedium,
@@ -690,10 +714,9 @@ const styles = StyleSheet.create({
     ...Typography.small,
     color: Colors.textSecondary,
     textAlign: "center",
-    marginTop: 2,
+    marginTop: Spacing.sm,
   },
 
-  // ---- Reutilizados ----
   button: {
     minHeight: 48,
     backgroundColor: Colors.primary,
