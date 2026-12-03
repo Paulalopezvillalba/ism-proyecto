@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -14,17 +14,34 @@ import { Colors, Spacing, Typography } from "../../theme";
 
 type Filter = "pending" | "history";
 
+function timestampOf(value: unknown): number {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? 0 : value.getTime();
+  }
+  if (value && typeof value === "object" && "toDate" in value) {
+    const toDate = (value as { toDate?: unknown }).toDate;
+    if (typeof toDate === "function") {
+      const d = toDate.call(value);
+      return d instanceof Date && !Number.isNaN(d.getTime()) ? d.getTime() : 0;
+    }
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? 0 : d.getTime();
+  }
+  return 0;
+}
+
 function formatDate(value: unknown): string {
-  const date = value instanceof Date
-    ? value
-    : typeof value === "string" || typeof value === "number"
-      ? new Date(value)
-      : value && typeof value === "object" && "toDate" in value && typeof (value as { toDate?: unknown }).toDate === "function"
-        ? (value as { toDate: () => Date }).toDate()
-        : null;
-  return date && !Number.isNaN(date.getTime())
-    ? new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date)
-    : "Sin fecha";
+  const ms = timestampOf(value);
+  if (!ms) return "Sin fecha";
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(ms));
 }
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -69,7 +86,6 @@ export default function ReturnsScreen() {
     return () => clearInterval(timer);
   }, [load]));
 
-  // Reúne fotos actuales + fotos anteriores en una sola galería deslizable.
   const openViewer = (entry: PendingReturnDetails, group: "current" | "previous", index: number) => {
     const photos: ViewerPhoto[] = [
       ...entry.currentPhotos.map((uri, i, all) => ({ uri, caption: `Estado devuelto · ${i + 1} de ${all.length}` })),
@@ -100,11 +116,15 @@ export default function ReturnsScreen() {
     ],
   );
 
+  // Ordena por "Devolución registrada" (returnRecord.date), más reciente primero.
+  const entries = useMemo(() => {
+    const list = filter === "pending" ? overview.returnsToConfirm : overview.confirmedReturns;
+    return [...list].sort((a, b) => timestampOf(b.returnRecord.date) - timestampOf(a.returnRecord.date));
+  }, [overview, filter]);
+
   if (loading) {
     return <View style={styles.center}><ActivityIndicator size="large" color={Colors.primary} /></View>;
   }
-
-  const entries = filter === "pending" ? overview.returnsToConfirm : overview.confirmedReturns;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + Spacing.md }]}>

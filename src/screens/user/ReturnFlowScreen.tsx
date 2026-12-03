@@ -21,7 +21,6 @@ type Props = NativeStackScreenProps<MainStackParamList, "ReturnFlow">;
 type Step = "scan" | "photo";
 type ScanState = "idle" | "processing" | "success" | "error";
 
-// Equivale a absoluteFill, escrito a mano para evitar el error de StyleSheet
 const FILL = {
   position: "absolute" as const,
   top: 0,
@@ -30,10 +29,9 @@ const FILL = {
   bottom: 0,
 };
 
-const SUCCESS_PAUSE_MS = 600; // tiempo que se ve el marco verde antes de pasar al paso 2
-const ERROR_PAUSE_MS = 1800;  // tiempo que se ve el marco rojo antes de volver a escanear
+const SUCCESS_PAUSE_MS = 600;
+const ERROR_PAUSE_MS = 1800;
 
-// La vibración nunca debe romper el flujo (hay dispositivos sin motor háptico)
 function buzz(type: Haptics.NotificationFeedbackType) {
   void Haptics.notificationAsync(type).catch(() => {});
 }
@@ -100,7 +98,6 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     setScanMessage(null);
   };
 
-  // Marco rojo + vibración + mensaje dentro de la cámara; después se vuelve a escanear solo
   const flashError = async (message: string) => {
     buzz(Haptics.NotificationFeedbackType.Warning);
     setScanState("error");
@@ -134,7 +131,6 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
 
       setReturnId(createdReturnId);
 
-      // ✅ Éxito: marco verde + vibración, y una pausa para que se vea
       setScanState("success");
       buzz(Haptics.NotificationFeedbackType.Success);
       await wait(SUCCESS_PAUSE_MS);
@@ -173,6 +169,10 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     }
   };
 
+  const removePhoto = (index: number) => {
+    setPhotos((current) => current.filter((_, i) => i !== index));
+  };
+
   const submit = async () => {
     if (!photos.length || !firebaseUser?.uid || !route.params.loanId || !returnId || !eligibility?.item.id || saving) return;
     setSaving(true);
@@ -192,7 +192,6 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     );
   }
 
-  // ---------- Paso 1: escanear ----------
   const hintText =
     scanState === "success"
       ? "QR validado"
@@ -202,7 +201,7 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
 
   const scanStep = (
     <>
-      <Text style={styles.subtitle}>Paso 1 · Escanea el QR de este artículo para validar el préstamo.</Text>
+      <Text style={styles.subtitle}>Escanea el código QR del artículo para validar el préstamo.</Text>
 
       {!permission ? (
         <ActivityIndicator size="large" color={Colors.primary} style={styles.permissionSpinner} />
@@ -262,87 +261,176 @@ export default function ReturnFlowScreen({ route, navigation }: Props) {
     </>
   );
 
-  // ---------- Pasos 2 y 3: fotos y envío ----------
   const photoStep = (
     <>
-      <View style={styles.validatedChip}>
-        <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
-        <Text style={styles.validatedText}>QR validado</Text>
+      {/* Progreso de pasos */}
+      <View style={styles.stepsRow}>
+        <View style={styles.stepPill}>
+          <Ionicons name="checkmark" size={14} color={Colors.textLight} />
+          <Text style={styles.stepPillText}>QR</Text>
+        </View>
+        <View style={styles.stepLine} />
+        <View style={[styles.stepPill, styles.stepPillActive]}>
+          <Text style={[styles.stepPillText, styles.stepPillTextActive]}>2</Text>
+        </View>
+        <View style={styles.stepLine} />
+        <View style={[styles.stepPill, styles.stepPillPending]}>
+          <Text style={[styles.stepPillText, styles.stepPillTextPending]}>3</Text>
+        </View>
       </View>
 
-      <Text style={styles.section}>Paso 2 · Foto del estado</Text>
-      <Text style={styles.muted}>Añade entre 1 y {MAX_RETURN_PHOTOS} fotos. {photos.length}/{MAX_RETURN_PHOTOS}</Text>
-
-      {photos.length ? (
-        <View style={styles.photos}>
-          {photos.map((uri, index) => (
-            <TouchableOpacity
-              key={`${index}-${uri.slice(-12)}`}
-              onPress={() => setPhotos((current) => current.filter((_, i) => i !== index))}
-              accessibilityRole="button"
-              accessibilityLabel={`Eliminar foto ${index + 1}`}
-            >
-              <Image source={{ uri }} style={styles.thumbnail} resizeMode="cover" />
-              <Text style={styles.removePhoto}>Quitar</Text>
-            </TouchableOpacity>
-          ))}
+      {/* Card: Paso 2 – Fotos */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>Fotos del estado</Text>
+          <View style={styles.counterBadge}>
+            <Text style={styles.counterText}>
+              {photos.length}/{MAX_RETURN_PHOTOS}
+            </Text>
+          </View>
         </View>
-      ) : (
-        <View style={styles.photoPlaceholder}>
-          <Ionicons name="camera-outline" size={36} color={Colors.primary} />
-          <Text style={styles.muted}>Todavía no has añadido fotos</Text>
-        </View>
-      )}
 
-      <View style={styles.row}>
-        <TouchableOpacity
-          style={[styles.button, styles.half, photos.length >= MAX_RETURN_PHOTOS && styles.disabled]}
-          disabled={photos.length >= MAX_RETURN_PHOTOS}
-          onPress={() => void takePhoto("camera")}
-        >
-          <Text style={styles.buttonText}>Tomar foto</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.button, styles.half, photos.length >= MAX_RETURN_PHOTOS && styles.disabled]}
-          disabled={photos.length >= MAX_RETURN_PHOTOS}
-          onPress={() => void takePhoto("library")}
-        >
-          <Text style={styles.buttonText}>Adjuntar foto</Text>
-        </TouchableOpacity>
-      </View>
+        <Text style={styles.cardHint}>
+          Añade entre 1 y {MAX_RETURN_PHOTOS} fotos para documentar cómo devuelves el artículo.
+        </Text>
 
-      <Text style={styles.section}>Paso 3 · Enviar</Text>
-      <TouchableOpacity
-        style={[styles.button, (!photos.length || saving) && styles.disabled]}
-        disabled={!photos.length || saving}
-        onPress={() => void submit()}
-      >
-        {saving ? (
-          <ActivityIndicator color={Colors.textLight} />
+        {photos.length === 0 ? (
+          <TouchableOpacity
+            style={styles.emptyPhotoBox}
+            onPress={() => void takePhoto("camera")}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Añadir primera foto"
+          >
+            <Ionicons name="camera-outline" size={40} color={Colors.primary} />
+            <Text style={styles.emptyPhotoText}>Añade la primera foto</Text>
+            <Text style={styles.emptyPhotoHint}>Toca aquí para abrir la cámara</Text>
+          </TouchableOpacity>
         ) : (
-          <Text style={styles.buttonText}>Crear Devolución</Text>
+          <View style={styles.photosGrid}>
+            {photos.map((uri, index) => (
+              <View key={`${index}-${uri.slice(-12)}`} style={styles.photoCell}>
+                <Image source={{ uri }} style={styles.thumbnail} resizeMode="cover" />
+                <TouchableOpacity
+                  style={styles.removeButton}
+                  onPress={() => removePhoto(index)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Eliminar foto ${index + 1}`}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="close" size={14} color={Colors.textLight} />
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            {photos.length < MAX_RETURN_PHOTOS && (
+              <TouchableOpacity
+                style={styles.addPhotoCell}
+                onPress={() => void takePhoto("camera")}
+                accessibilityRole="button"
+                accessibilityLabel="Añadir otra foto"
+              >
+                <Ionicons name="add" size={28} color={Colors.primary} />
+              </TouchableOpacity>
+            )}
+          </View>
         )}
-      </TouchableOpacity>
+
+        {photos.length < MAX_RETURN_PHOTOS && (
+          <View style={styles.actionsRow}>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.actionCamera]}
+              onPress={() => void takePhoto("camera")}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="camera" size={18} color={Colors.textLight} />
+              <Text style={styles.actionText}>Cámara</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.actionButton, styles.actionGallery]}
+              onPress={() => void takePhoto("library")}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="images" size={18} color={Colors.primary} />
+              <Text style={styles.actionTextGallery}>Galería</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Card: Paso 3 – Enviar */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.cardTitle}>Enviar devolución</Text>
+        </View>
+
+        <Text style={styles.cardHint}>
+          {photos.length === 0
+            ? "Añade al menos una foto para poder crear la devolución."
+            : photos.length === 1
+              ? "1 foto lista para enviar."
+              : `${photos.length} fotos listas para enviar.`}
+        </Text>
+
+        <TouchableOpacity
+          style={[styles.submitButton, (!photos.length || saving) && styles.disabled]}
+          disabled={!photos.length || saving}
+          onPress={() => void submit()}
+          activeOpacity={0.85}
+        >
+          {saving ? (
+            <ActivityIndicator color={Colors.textLight} />
+          ) : (
+            <>
+              <Ionicons name="paper-plane" size={18} color={Colors.textLight} />
+              <Text style={styles.submitText}>Crear devolución</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <Text style={styles.submitHint}>
+          El administrador revisará las fotos antes de confirmar la recepción.
+        </Text>
+      </View>
     </>
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{eligibility.item.name}</Text>
+    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+      <Text style={styles.title} numberOfLines={2}>{eligibility.item.name}</Text>
       {step === "scan" ? scanStep : photoStep}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: Spacing.lg, backgroundColor: Colors.backgroundLight },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: Colors.backgroundLight },
-  title: { ...Typography.heading, color: Colors.primaryDark },
-  subtitle: { ...Typography.body, color: Colors.textSecondary, marginTop: Spacing.sm },
-  section: { ...Typography.subheading, color: Colors.primaryDark, marginTop: Spacing.lg, marginBottom: Spacing.sm },
-  permissionSpinner: { marginTop: Spacing.lg },
+  container: {
+    flexGrow: 1,
+    padding: Spacing.lg,
+    paddingBottom: Spacing.xxl,
+    backgroundColor: Colors.backgroundLight,
+    gap: Spacing.md,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: Colors.backgroundLight,
+  },
+  title: {
+    ...Typography.heading,
+    color: Colors.primaryDark,
+  },
+  subtitle: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    marginTop: Spacing.xs,
+  },
+  permissionSpinner: {
+    marginTop: Spacing.lg,
+  },
 
-  // Cámara con marco, igual que la pestaña Escanear
+  // ---- Cámara (idéntica a ScanScreen) ----
   cameraWrap: {
     width: "100%",
     height: 380,
@@ -351,7 +439,11 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#000",
   },
-  overlay: { ...FILL, justifyContent: "center", alignItems: "center" },
+  overlay: {
+    ...FILL,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   frame: {
     width: 220,
     height: 220,
@@ -388,32 +480,234 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     borderRadius: Spacing.radiusMedium,
   },
-  processingText: { ...Typography.small, color: Colors.textLight, marginLeft: Spacing.sm },
+  processingText: {
+    ...Typography.small,
+    color: Colors.textLight,
+    marginLeft: Spacing.sm,
+  },
 
-  // Etiqueta que confirma el paso 1
-  validatedChip: {
+  // ---- Progreso de pasos ----
+  stepsRow: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
-    gap: Spacing.xs,
-    marginTop: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderRadius: Spacing.radiusRound,
-    borderWidth: 1,
-    borderColor: Colors.success,
-    backgroundColor: Colors.surface,
+    justifyContent: "center",
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.xs,
   },
-  validatedText: { ...Typography.small, color: Colors.success, fontFamily: Typography.button.fontFamily },
+  stepPill: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: 16,
+    backgroundColor: Colors.success,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 4,
+  },
+  stepPillActive: {
+    backgroundColor: Colors.primary,
+    minWidth: 32,
+  },
+  stepPillPending: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  stepPillText: {
+    ...Typography.small,
+    color: Colors.textLight,
+    fontFamily: Typography.button.fontFamily,
+  },
+  stepPillTextActive: {
+    color: Colors.textLight,
+  },
+  stepPillTextPending: {
+    color: Colors.textSecondary,
+  },
+  stepLine: {
+    height: 1,
+    flex: 1,
+    backgroundColor: Colors.border,
+    marginHorizontal: Spacing.xs,
+    maxWidth: 60,
+  },
 
-  photoPlaceholder: { height: 180, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: Colors.border, borderRadius: Spacing.radiusMedium, backgroundColor: Colors.surface },
-  photos: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.sm, marginTop: Spacing.md },
-  thumbnail: { width: 96, height: 96, borderRadius: Spacing.radiusSmall },
-  removePhoto: { ...Typography.small, color: Colors.error, textAlign: "center" },
-  muted: { ...Typography.small, color: Colors.textSecondary, marginTop: Spacing.sm },
-  row: { flexDirection: "row", gap: Spacing.sm },
-  half: { flex: 1 },
-  button: { minHeight: 48, backgroundColor: Colors.primary, borderRadius: Spacing.radiusSmall, alignItems: "center", justifyContent: "center", padding: Spacing.md, marginTop: Spacing.md },
-  buttonText: { ...Typography.button, color: Colors.textLight },
-  disabled: { opacity: 0.5 },
+  // ---- Cards ----
+  card: {
+    backgroundColor: Colors.surface,
+    borderRadius: Spacing.radiusLarge,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  cardTitle: {
+    ...Typography.subheading,
+    color: Colors.primaryDark,
+    fontSize: 16,
+    flex: 1,
+  },
+  cardHint: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  counterBadge: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Spacing.radiusRound,
+    backgroundColor: Colors.backgroundLight,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  counterText: {
+    ...Typography.small,
+    color: Colors.primaryDark,
+    fontFamily: Typography.button.fontFamily,
+    fontSize: 11,
+  },
+
+  // ---- Zona de fotos ----
+  emptyPhotoBox: {
+    marginTop: Spacing.sm,
+    minHeight: 180,
+    borderRadius: Spacing.radiusMedium,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: Colors.primary,
+    backgroundColor: Colors.backgroundLight,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.lg,
+    gap: 4,
+  },
+  emptyPhotoText: {
+    ...Typography.subheading,
+    color: Colors.primaryDark,
+    fontSize: 15,
+    marginTop: Spacing.sm,
+  },
+  emptyPhotoHint: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+  },
+  photosGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  photoCell: {
+    width: 96,
+    height: 96,
+    borderRadius: Spacing.radiusSmall,
+    overflow: "hidden",
+    backgroundColor: Colors.backgroundLight,
+  },
+  thumbnail: {
+    width: "100%",
+    height: "100%",
+  },
+  removeButton: {
+    position: "absolute",
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addPhotoCell: {
+    width: 96,
+    height: 96,
+    borderRadius: Spacing.radiusSmall,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: Colors.border,
+    backgroundColor: Colors.backgroundLight,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  // ---- Botones de acción ----
+  actionsRow: {
+    flexDirection: "row",
+    gap: Spacing.sm,
+    marginTop: Spacing.md,
+  },
+  actionButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: Spacing.radiusMedium,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+  },
+  actionCamera: {
+    backgroundColor: Colors.primary,
+  },
+  actionGallery: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  actionText: {
+    ...Typography.button,
+    color: Colors.textLight,
+    fontSize: 14,
+  },
+  actionTextGallery: {
+    ...Typography.button,
+    color: Colors.primary,
+    fontSize: 14,
+  },
+
+  // ---- Botón de enviar ----
+  submitButton: {
+    minHeight: 52,
+    borderRadius: Spacing.radiusMedium,
+    backgroundColor: Colors.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+  },
+  submitText: {
+    ...Typography.button,
+    color: Colors.textLight,
+  },
+  submitHint: {
+    ...Typography.small,
+    color: Colors.textSecondary,
+    textAlign: "center",
+    marginTop: 2,
+  },
+
+  // ---- Reutilizados ----
+  button: {
+    minHeight: 48,
+    backgroundColor: Colors.primary,
+    borderRadius: Spacing.radiusMedium,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.md,
+    marginTop: Spacing.md,
+  },
+  buttonText: {
+    ...Typography.button,
+    color: Colors.textLight,
+  },
+  disabled: {
+    opacity: 0.45,
+  },
 });
