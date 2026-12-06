@@ -111,8 +111,9 @@ export async function createIncidence(
   const batch = writeBatch(db);
   const incidenceRef = doc(collection(db, "incidences"));
 
-  // Documento Incidence EXACTAMENTE con los campos del tipo original
+  // Persistimos también el ID del documento como campo para consultarlo desde Firestore.
   batch.set(incidenceRef, {
+    id: incidenceRef.id,
     date: new Date(),
     type,
     description: desc,

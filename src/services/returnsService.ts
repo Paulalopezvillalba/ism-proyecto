@@ -117,6 +117,7 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
     const late = now.getTime() > deadline.getTime() && loan.late_penalty_applied !== true;
     const punishment = Number(userSnap.data().punishment ?? 0);
     const returnData = {
+      id: returnRef.id,
       confirmed: false,
       date: serverTimestamp(),
       id_admin: null,

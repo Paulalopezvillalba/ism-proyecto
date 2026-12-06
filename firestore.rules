@@ -1,0 +1,417 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function adminDepartments() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.departments;
+    }
+
+    function degreeBelongsToAdmin(degree) {
+      let deps = adminDepartments();
+      return (degree == 'COMPUTING' && 'COMPUTING' in deps)
+        || ((degree == 'CHEMISTRY' || degree == 'BIOLOGY' || degree == 'VETERINARY') && 'CHEMISTRY' in deps)
+        || ((degree == 'ELECTRICAL' || degree == 'MECHANICAL' || degree == 'ELECTRONICS') && 'INDUSTRIAL' in deps)
+        || 'LIBRARY' in deps;
+    }
+
+    // Tres días laborables después del vencimiento.
+    // Lunes, martes y domingo: +3 días; miércoles, jueves y viernes: +5;
+    // sábado: +4.
+    function graceDeadlineFor(limitDate) {
+      let weekday = limitDate.dayOfWeek();
+      let extraDays = (weekday == 3 || weekday == 4 || weekday == 5)
+        ? 5
+        : (weekday == 6 ? 4 : 3);
+      return limitDate + duration.value(extraDays, 'd');
+    }
+
+    function loanBelongsToAdmin(loanId) {
+      let loanPath = /databases/$(database)/documents/loans/$(loanId);
+      return isAdmin()
+        && exists(loanPath)
+        && exists(/databases/$(database)/documents/items/$(get(loanPath).data.id_item))
+        && get(/databases/$(database)/documents/items/$(get(loanPath).data.id_item)).data.department
+          in adminDepartments();
+    }
+
+    function userHasLoanedItem(itemId) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return signedIn()
+        && exists(userPath)
+        && itemId in get(userPath).data.get('loaned_items', []);
+    }
+
+    function isAdminForItem(itemId) {
+      let itemPath = /databases/$(database)/documents/items/$(itemId);
+      return isAdmin()
+        && exists(itemPath)
+        && get(itemPath).data.department in adminDepartments();
+    }
+
+    function validPhoto(photo) {
+      return photo is string
+        && photo.size() <= 120000
+        && photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+    }
+
+    function validPhotoList(photos) {
+      return photos is list
+        && photos.size() >= 1
+        && photos.size() <= 3
+        && validPhoto(photos[0])
+        && (photos.size() < 2 || validPhoto(photos[1]))
+        && (photos.size() < 3 || validPhoto(photos[2]));
+    }
+
+    function validReturnData(data, returnId, userId, loanId, itemId) {
+      return data.keys().hasOnly([
+          'id', 'confirmed', 'date', 'id_admin', 'id_loan', 'id_item', 'photos'
+        ])
+        && data.keys().hasAll([
+          'id', 'confirmed', 'date', 'id_admin', 'id_loan', 'id_item', 'photos'
+        ])
+        && data.id == returnId
+        && data.confirmed == false
+        && data.date == request.time
+        && data.id_admin == null
+        && data.id_loan == loanId
+        && data.id_item == itemId
+        && validPhotoList(data.photos);
+    }
+
+    function validReturnAfter(returnId, userId, loanId, itemId) {
+      let returnPath = /databases/$(database)/documents/returns/$(returnId);
+      return existsAfter(returnPath)
+        && validReturnData(
+          getAfter(returnPath).data,
+          returnId,
+          userId,
+          loanId,
+          itemId
+        );
+    }
+
+    // Comprueba que la penalización y el cambio del préstamo ocurran juntos.
+    function validLatePenaltyTransition(userId, loanId) {
+      let loanPath = /databases/$(database)/documents/loans/$(loanId);
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      let oldLoan = get(loanPath).data;
+      let newLoan = getAfter(loanPath).data;
+      let oldUser = get(userPath).data;
+      let newUser = getAfter(userPath).data;
+      return exists(loanPath)
+        && oldLoan.id_user == userId
+        && oldLoan.get('late_penalty_applied', false) != true
+        && newLoan.get('late_penalty_applied', false) == true
+        && request.time > graceDeadlineFor(oldLoan.limit_date)
+        && newUser.punishment == oldUser.get('punishment', 0) + 1
+        && newUser.blocked == (newUser.punishment >= 3);
+    }
+
+    function latePenaltyIsHandled(userId, loanId) {
+      let loanPath = /databases/$(database)/documents/loans/$(loanId);
+      let loan = get(loanPath).data;
+      return request.time <= graceDeadlineFor(loan.limit_date)
+        || loan.get('late_penalty_applied', false) == true
+        || validLatePenaltyTransition(userId, loanId);
+    }
+
+    function validUserReturnUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let oldItems = resource.data.get('loaned_items', []);
+      let newItems = request.resource.data.get('loaned_items', []);
+
+      // The loan and return rules validate the matching item in the same commit.
+      // Without a user-side pointer, this rule can only enforce a one-item removal.
+      // A client can also perform that one-item removal without a return; strict
+      // cross-document enforcement requires a pointer or a trusted backend.
+      return changed.hasOnly(['loaned_items', 'punishment', 'blocked'])
+        && (
+          !changed.hasAny(['loaned_items'])
+          || (
+            newItems.size() == oldItems.size() - 1
+            && oldItems.hasAll(newItems)
+          )
+        )
+        && (
+          !changed.hasAny(['punishment', 'blocked'])
+          || (
+            request.resource.data.punishment == resource.data.get('punishment', 0) + 1
+            && request.resource.data.blocked == (request.resource.data.punishment >= 3)
+          )
+        );
+    }
+
+    function validAdminUserUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['loaned_items', 'punishment', 'blocked'])
+        && (
+          !changed.hasAny(['loaned_items'])
+          || (
+            request.resource.data.loaned_items.size()
+              == resource.data.get('loaned_items', []).size() - 1
+            && resource.data.get('loaned_items', []).hasAll(request.resource.data.loaned_items)
+          )
+        )
+        && (
+          !changed.hasAny(['punishment', 'blocked'])
+          || (
+            request.resource.data.punishment is int
+            && request.resource.data.punishment >= 0
+            && request.resource.data.punishment <= 99
+            && request.resource.data.blocked == (request.resource.data.punishment >= 3)
+          )
+        );
+    }
+
+    function validUserReturnLoanUpdate(loanId) {
+      let returnId = request.resource.data.return_id;
+      let userId = request.auth.uid;
+      let userPath = /databases/$(database)/documents/users/$(userId);
+      let oldItems = get(userPath).data.get('loaned_items', []);
+      let newItems = getAfter(userPath).data.get('loaned_items', []);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+
+      return signedIn()
+        && resource.data.id_user == userId
+        && resource.data.actived == true
+        && request.resource.data.actived == false
+        && request.resource.data.return_status == 'PENDING_CONFIRMATION'
+        && returnId is string
+        && changed.hasOnly([
+          'actived', 'return_id', 'return_status', 'late_penalty_applied'
+        ])
+        && validReturnAfter(returnId, userId, loanId, resource.data.id_item)
+        && resource.data.id_item in oldItems
+        && !(resource.data.id_item in newItems)
+        && newItems.size() == oldItems.size() - 1
+        && oldItems.hasAll(newItems)
+        && latePenaltyIsHandled(userId, loanId);
+    }
+
+    function validUserLatePenaltyLoanUpdate(loanId) {
+      let userId = request.auth.uid;
+      return signedIn()
+        && resource.data.id_user == userId
+        && resource.data.actived == true
+        && request.resource.data.actived == true
+        && request.resource.data.late_penalty_applied == true
+        && resource.data.get('late_penalty_applied', false) != true
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['late_penalty_applied'])
+        && validLatePenaltyTransition(userId, loanId);
+    }
+
+    function validAdminLatePenaltyLoanUpdate(loanId) {
+      return isAdmin()
+        && resource.data.actived == true
+        && request.resource.data.actived == true
+        && request.resource.data.late_penalty_applied == true
+        && resource.data.get('late_penalty_applied', false) != true
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['late_penalty_applied'])
+        && loanBelongsToAdmin(loanId)
+        && validLatePenaltyTransition(resource.data.id_user, loanId);
+    }
+
+    function validNewUserReturn(returnId) {
+      let data = request.resource.data;
+      let loanId = data.id_loan;
+      let itemId = data.id_item;
+      let loanPath = /databases/$(database)/documents/loans/$(loanId);
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let itemPath = /databases/$(database)/documents/items/$(itemId);
+      let oldItems = get(userPath).data.get('loaned_items', []);
+      let newItems = getAfter(userPath).data.get('loaned_items', []);
+
+      return signedIn()
+        && validReturnData(data, returnId, request.auth.uid, loanId, itemId)
+        && exists(loanPath)
+        && get(loanPath).data.id_user == request.auth.uid
+        && get(loanPath).data.id_item == itemId
+        && get(loanPath).data.actived == true
+        && exists(itemPath)
+        && get(itemPath).data.state == 'LOANED'
+        && userHasLoanedItem(itemId)
+        && !(itemId in newItems)
+        && newItems.size() == oldItems.size() - 1
+        && oldItems.hasAll(newItems)
+        && getAfter(loanPath).data.actived == false
+        && getAfter(loanPath).data.return_id == returnId
+        && getAfter(loanPath).data.return_status == 'PENDING_CONFIRMATION'
+        && latePenaltyIsHandled(request.auth.uid, loanId);
+    }
+
+    function validAdminReturnConfirmation(returnId) {
+      let loanId = resource.data.id_loan;
+      let loanPath = /databases/$(database)/documents/loans/$(loanId);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+
+      return isAdmin()
+        && resource.data.get('confirmed', false) != true
+        && request.resource.data.confirmed == true
+        && request.resource.data.id == returnId
+        && request.resource.data.id_admin == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'id', 'confirmed', 'date', 'id_admin', 'id_loan', 'id_item', 'photos'
+        ])
+        && request.resource.data.keys().hasAll([
+          'id', 'confirmed', 'date', 'id_admin', 'id_loan', 'id_item', 'photos'
+        ])
+        && changed.hasOnly([
+          'confirmed', 'id_admin', 'id_item',
+          'status', 'photo', 'id_user', 'department',
+          'confirmed_at', 'confirmation_deadline',
+          'penalty_applied', 'penalty_applied_at', 'previous_photos'
+        ])
+        && request.resource.data.id_loan == loanId
+        && exists(loanPath)
+        && request.resource.data.id_item == get(loanPath).data.id_item
+        && validPhotoList(request.resource.data.photos)
+        && loanBelongsToAdmin(loanId);
+    }
+
+    match /users/{userId} {
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.id == userId
+        && request.resource.data.email == request.auth.token.email;
+
+      allow get: if signedIn()
+        && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow update: if signedIn() && (
+        (request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'lastname', 'degree']))
+        || (isAdmin()
+          && degreeBelongsToAdmin(resource.data.degree)
+          && validAdminUserUpdate())
+        || (request.auth.uid == userId
+          && resource.data.get('blocked', false) == false
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['loaned_items'])
+          && request.resource.data.loaned_items.size()
+            == resource.data.get('loaned_items', []).size() + 1
+          && request.resource.data.loaned_items.size() <= 10)
+        || (request.auth.uid == userId
+          && validUserReturnUpdate())
+      );
+
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if signedIn() && request.auth.uid == adminId;
+      allow update: if signedIn()
+        && request.auth.uid == adminId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'lastname']);
+      allow create, delete: if false;
+    }
+
+    match /items/{itemId} {
+      allow read: if signedIn();
+
+      allow create: if isAdmin()
+        && request.resource.data.department in adminDepartments()
+        && request.resource.data.id_admin == request.auth.uid;
+
+      allow update: if (
+          isAdmin()
+          && resource.data.department in adminDepartments()
+          && request.resource.data.department in adminDepartments()
+        )
+        || (
+          signedIn()
+          && resource.data.state == 'AVAILABLE'
+          && request.resource.data.state == 'LOANED'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+          && (resource.data.exclusive == false
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.degree
+              in resource.data.exclusive_degrees)
+          && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.loaned_items
+            .hasAll([itemId])
+        );
+
+      allow delete: if isAdmin()
+        && resource.data.department in adminDepartments();
+    }
+
+    match /loans/{loanId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.id_user == request.auth.uid);
+
+      allow create: if signedIn()
+  && request.resource.data.keys().hasOnly([
+    'id', 'id_item', 'id_user', 'start_date', 'limit_date', 'actived'
+  ])
+  && request.resource.data.actived == true
+  && request.resource.data.id == loanId
+  && request.resource.data.id_user == request.auth.uid
+  && request.resource.data.id_item is string
+  && request.resource.data.start_date is timestamp
+  && request.resource.data.limit_date is timestamp
+  && request.resource.data.limit_date > request.resource.data.start_date
+  && getAfter(/databases/$(database)/documents/items/$(request.resource.data.id_item)).data.state
+    == 'LOANED'
+  && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.loaned_items.size()
+    == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('loaned_items', []).size() + 1
+  && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.loaned_items.size() <= 10
+  && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.loaned_items
+    .hasAll([request.resource.data.id_item])
+  && request.resource.data.limit_date <= request.resource.data.start_date
+    + duration.value(
+      getAfter(/databases/$(database)/documents/items/$(request.resource.data.id_item)).data.num_days_limit + 1,
+      'd'
+    );
+
+      allow update: if validUserReturnLoanUpdate(loanId)
+        || validUserLatePenaltyLoanUpdate(loanId)
+        || validAdminLatePenaltyLoanUpdate(loanId)
+        || (
+          isAdmin()
+          && resource.data.return_status == 'PENDING_CONFIRMATION'
+          && request.resource.data.return_status == 'CONFIRMED'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['return_status'])
+          && loanBelongsToAdmin(loanId)
+        );
+    }
+
+    match /returns/{returnId} {
+      allow read: if isAdmin();
+
+      allow create: if signedIn() && validNewUserReturn(returnId);
+
+      allow update: if validAdminReturnConfirmation(returnId)
+        && loanBelongsToAdmin(resource.data.id_loan);
+
+      allow delete: if false;
+    }
+
+    match /incidences/{incidenceId} {
+      allow read: if isAdmin();
+
+      allow create: if isAdmin()
+        && request.resource.data.id == incidenceId
+        && request.resource.data.id_return is string
+        && exists(/databases/$(database)/documents/returns/$(request.resource.data.id_return))
+        && loanBelongsToAdmin(
+          get(/databases/$(database)/documents/returns/$(request.resource.data.id_return)).data.id_loan
+        );
+
+      allow update, delete: if false;
+    }
+  }
+}
