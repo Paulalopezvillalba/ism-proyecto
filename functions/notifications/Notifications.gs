@@ -183,6 +183,29 @@ function fechaValida(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// Calcula el mismo margen de tres días laborables que la app, usando la zona horaria del proyecto.
+function calcularFechaFinGracia(limitValue) {
+  const limit = fechaValida(limitValue);
+  if (!limit) return null;
+
+  const parts = Utilities.formatDate(limit, CONFIG.TIMEZONE, "yyyy-MM-dd").split("-").map(Number);
+  const cursor = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12));
+  let remaining = 3;
+
+  while (remaining > 0) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    const weekday = cursor.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) remaining -= 1;
+  }
+
+  const deadlineDay = Utilities.formatDate(cursor, "GMT", "yyyy-MM-dd");
+  return Utilities.parseDate(
+    deadlineDay + " 23:59:59.999",
+    CONFIG.TIMEZONE,
+    "yyyy-MM-dd HH:mm:ss.SSS",
+  );
+}
+
 function obtenerNombreUsuario(user) {
   return [user.name, user.lastname].filter(Boolean).join(" ") || "usuario";
 }
@@ -337,7 +360,7 @@ function procesarPrestamos(
 
     const limitDate = fechaValida(data.limit_date);
 
-    const graceDate = fechaValida(data.return_grace_deadline);
+    const graceDate = calcularFechaFinGracia(limitDate);
 
     // 1. NUEVO PRESTAMO
 

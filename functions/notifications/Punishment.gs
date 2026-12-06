@@ -156,8 +156,8 @@ function enviarCorreoPruebaConDatos(tipo, datos) {
  *
  * Replica applyExpiredLoanPenalties() de la app:
  *   si loan.actived === true, no tiene late_penalty_applied
- *   y now > return_grace_deadline  ->
- *     users.punishment += 1, users.blocked, users.last_penalty_loan_id
+ *   y now > fecha calculada desde limit_date  ->
+ *     users.punishment += 1, users.blocked
  *     loans.late_penalty_applied = true
  *
  * ATENCION: esto ESCRIBE en Firestore (única excepción al modo
@@ -196,9 +196,7 @@ function aplicarPenalizacionesVencidas(loans, users) {
       return;
     }
 
-    const grace = fechaValida(d.return_grace_deadline);
-
-    // Préstamos antiguos sin plazo guardado: los gestiona la app.
+    const grace = calcularFechaFinGracia(d.limit_date);
     if (!grace || now <= grace) {
       return;
     }
@@ -219,11 +217,10 @@ function aplicarPenalizacionesVencidas(loans, users) {
             fields: {
               punishment: { integerValue: String(nuevo) },
               blocked: { booleanValue: nuevo >= PENALIZACIONES_MAX },
-              last_penalty_loan_id: { stringValue: loan.id },
             },
           },
           updateMask: {
-            fieldPaths: ["punishment", "blocked", "last_penalty_loan_id"],
+            fieldPaths: ["punishment", "blocked"],
           },
           currentDocument: { updateTime: user.updateTimeRaw },
         },

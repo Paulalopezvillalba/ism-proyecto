@@ -40,8 +40,6 @@ function toDate(value: unknown): Date | null {
 }
 
 function loanReturnDeadline(loan: Loan): Date | null {
-  const storedDeadline = toDate(loan.return_grace_deadline);
-  if (storedDeadline) return storedDeadline;
   const originalLimit = toDate(loan.limit_date);
   return originalLimit ? getLoanReturnDeadline(originalLimit) : null;
 }
@@ -136,11 +134,9 @@ export async function completeUserReturn(loanId: string, returnId: string, userI
     });
     tx.update(userRef, {
       loaned_items: arrayRemove(loan.id_item),
-      last_return_id: returnId,
       ...(late ? {
         punishment: punishment + 1,
         blocked: punishment + 1 >= PENALTY_BLOCK_THRESHOLD,
-        last_penalty_loan_id: loanId,
       } : {}),
     });
   });
@@ -166,7 +162,6 @@ export async function applyExpiredLoanPenalties(loans: Loan[]): Promise<void> {
       tx.update(userRef, {
         punishment,
         blocked: punishment >= PENALTY_BLOCK_THRESHOLD,
-        last_penalty_loan_id: loan.id,
       });
       tx.update(loanRef, { late_penalty_applied: true });
       return true;
